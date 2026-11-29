@@ -12,6 +12,7 @@ data/oauth_config.json
 **/*secret*.json
 data/oauth_config.json
 data/client_secret.json
+data/sheets_sync/*.csv
 
 # Hermes runtime state (do not commit local sessions/config)
 .hermes/config.yaml

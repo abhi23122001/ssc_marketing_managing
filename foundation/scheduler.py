@@ -101,6 +101,18 @@ def check_and_run_due_jobs(store: Store) -> int:
             except Exception as e:
                 logger.error(f"Error running scheduler job {job_key}: {e}")
 
+    # Periodic Google Sheets Continuous Mirroring (Every 15 minutes)
+    try:
+        last_sync = getattr(store, "_last_sheets_sync_ts", 0)
+        now_ts = time.time()
+        if now_ts - last_sync > 900:
+            from foundation.domains.google_sheets_sync import execute_sheets_sync
+            execute_sheets_sync(store, "SSC", "all")
+            execute_sheets_sync(store, "INFRA", "all")
+            store._last_sheets_sync_ts = now_ts
+    except Exception as e:
+        logger.debug(f"Periodic sheets sync note: {e}")
+
     return executed_count
 
 
