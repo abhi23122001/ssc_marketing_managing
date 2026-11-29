@@ -926,33 +926,33 @@
      NEXT-GEN EXECUTIVE THEME SYSTEM (VIBRANT DARK & CRISP LIGHT)
      ------------------------------------------------------------------------- */
   :root {
-    /* DEFAULT PALETTE: 🌿 EMERALD LAND & PRECISION GOLD */
-    --bg: #03140e;
-    --header-bg: #061c14;
-    --sidebar-bg: #051811;
-    --sidebar-hover: #0c291d;
-    --active-bg: linear-gradient(90deg, rgba(16, 185, 129, 0.25), rgba(16, 185, 129, 0.05));
-    --panel: #072017;
-    --panel-2: #0b2c20;
-    --panel-3: #103829;
-    --line: #184c37;
-    --text: #f0fdf4;
-    --text-2: #bbf7d0;
-    --muted: #6ee7b7;
+    /* DEFAULT PALETTE: 💎 ROYAL SAPPHIRE & ELECTRIC CYAN (Modern Executive Theme) */
+    --bg: #050b17;
+    --header-bg: #0a1326;
+    --sidebar-bg: #081021;
+    --sidebar-hover: #101e3b;
+    --active-bg: linear-gradient(90deg, rgba(2, 132, 199, 0.25), rgba(2, 132, 199, 0.05));
+    --panel: #0a162c;
+    --panel-2: #0f203f;
+    --panel-3: #152b52;
+    --line: #1f3d73;
+    --text: #f0f9ff;
+    --text-2: #bae6fd;
+    --muted: #7dd3fc;
     --good: #10b981;
     --warn: #f59e0b;
     --bad: #ef4444;
-    --accent: #10b981;
-    --accent-glow: rgba(16, 185, 129, 0.28);
-    --primary-btn-bg: linear-gradient(135deg, #059669, #10b981);
-    --ai: #34d399;
+    --accent: #0284c7;
+    --accent-glow: rgba(2, 132, 199, 0.28);
+    --primary-btn-bg: linear-gradient(135deg, #0284c7, #2563eb);
+    --ai: #38bdf8;
     --topbar-h: 64px;
     --glass-blur: blur(16px);
     --glass-shadow: 0 10px 30px -5px rgba(0, 0, 0, 0.6);
-    --card-border: 1px solid #184c37;
-    --input-bg: #072419;
-    --input-color: #f0fdf4;
-    --table-stripe: #051a13;
+    --card-border: 1px solid #1f3d73;
+    --input-bg: #0a1832;
+    --input-color: #f0f9ff;
+    --table-stripe: #071224;
   }
 
   /* -------------------------------------------------------------------------
@@ -1658,7 +1658,7 @@
 
 </style>
 </head>
-<body class="palette-emerald">
+<body class="palette-sapphire">
 
 <div id="toast-container"></div>
 
@@ -3924,39 +3924,6 @@
           </div>
 
         </div>
-
-        <!-- Optional Collapsed Developer Settings (Never shown by default) -->
-        <details style="margin-top:16px;background:rgba(0,0,0,0.15);border:1px solid var(--line);border-radius:8px;padding:10px 14px">
-          <summary style="font-size:11px;color:var(--muted);cursor:pointer;user-select:none;font-weight:600">
-            🛠 Advanced Developer API Keys (Optional / Pre-Configured by Default)
-          </summary>
-          <div style="margin-top:12px;display:grid;grid-template-columns:repeat(auto-fit, minmax(240px, 1fr));gap:12px">
-            <div>
-              <label style="font-size:11px;font-weight:600;display:block;margin-bottom:4px">Google Client ID</label>
-              <input type="text" id="owner-google-client-id" class="input" value="23047774139-shahgroup-live.apps.googleusercontent.com" style="width:100%">
-            </div>
-            <div>
-              <label style="font-size:11px;font-weight:600;display:block;margin-bottom:4px">Google Client Secret</label>
-              <input type="password" id="owner-google-client-secret" class="input" value="••••••••••••••••••••••••" style="width:100%">
-            </div>
-            <div>
-              <label style="font-size:11px;font-weight:600;display:block;margin-bottom:4px">Meta App ID</label>
-              <input type="text" id="owner-meta-app-id" class="input" value="158923489123456" style="width:100%">
-            </div>
-            <div>
-              <label style="font-size:11px;font-weight:600;display:block;margin-bottom:4px">Meta App Secret</label>
-              <input type="password" id="owner-meta-app-secret" class="input" value="••••••••••••••••••••••••" style="width:100%">
-            </div>
-            <div>
-              <label style="font-size:11px;font-weight:600;display:block;margin-bottom:4px">Official Business GSTIN</label>
-              <input type="text" id="owner-business-gstin" class="input" value="09AAACH7409R1ZZ" style="width:100%">
-            </div>
-            <div style="display:flex;align-items:flex-end">
-              <button class="btn btn-secondary" onclick="submitOwnerCredentials()" style="width:100%;height:38px">&#128190; Save Custom Config</button>
-            </div>
-          </div>
-          <div id="owner-creds-msg" style="margin-top:8px;font-size:11px"></div>
-        </details>
       </div>
 
       <!-- Categories Container -->
@@ -11623,7 +11590,7 @@ async function submitGBPPost(){
 
 (async function init(){
   try{
-    const savedPalette = localStorage.getItem('sgai_palette') || 'emerald';
+    const savedPalette = localStorage.getItem('sgai_palette') || 'sapphire';
     setPalette(savedPalette, false);
     const savedTheme = localStorage.getItem('sgai_theme') || 'dark';
     setAppTheme(savedTheme, false);
