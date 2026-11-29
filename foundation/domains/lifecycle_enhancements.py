@@ -355,6 +355,15 @@ def create_lifecycle_site(conn: sqlite3.Connection, workspace_id: str, data: Dic
     elif advance_val >= project_val and project_val > 0:
         payment_status = "Fully Paid"
 
+    # Defensively ensure status column exists in sites
+    try:
+        s_cols = {r[1] for r in conn.execute("PRAGMA table_info(sites)").fetchall()}
+        if s_cols and "status" not in s_cols:
+            conn.execute("ALTER TABLE sites ADD COLUMN status TEXT DEFAULT 'active'")
+            conn.commit()
+    except Exception:
+        pass
+
     cur = conn.execute("""
         INSERT INTO sites (
             workspace_id, name, code, address, geofence_radius_m, field_policy_required,

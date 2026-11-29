@@ -1756,6 +1756,30 @@
         <span class="pill ok">&#9679; System Online &amp; Auto-Saved</span>
       </div>
 
+      <!-- Executive Quick Operations Action Bar -->
+      <div style="background:linear-gradient(135deg, rgba(30, 41, 59, 0.85), rgba(15, 23, 42, 0.95));border:1px solid rgba(56, 189, 248, 0.3);border-radius:10px;padding:14px 18px;margin-bottom:18px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;box-shadow:0 4px 16px rgba(0,0,0,0.25)">
+        <div>
+          <div style="font-weight:700;font-size:14px;color:#f8fafc;display:flex;align-items:center;gap:8px">
+            <span style="color:#38bdf8;font-size:16px">&#9889;</span> Executive Operations Center (तत्काल जोड़ें)
+          </div>
+          <div style="font-size:11px;color:#94a3b8;margin-top:2px">One-click instant record creation for field attendance, expenses, client receipts, and survey sites.</div>
+        </div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap">
+          <button class="btn btn-primary btn-sm" onclick="openAttendanceModal()" style="font-weight:600;display:flex;align-items:center;gap:6px;background:#0284c7;border-color:#0284c7;box-shadow:0 2px 8px rgba(2,132,199,0.3)">
+            <span>&#128205;</span> + Mark Attendance
+          </button>
+          <button class="btn btn-primary btn-sm" onclick="openNewExpenseModal()" style="font-weight:600;display:flex;align-items:center;gap:6px;background:#059669;border-color:#059669;box-shadow:0 2px 8px rgba(5,150,105,0.3)">
+            <span>&#129534;</span> + Add Expense Claim
+          </button>
+          <button class="btn btn-primary btn-sm" onclick="openRecordClientPaymentModal()" style="font-weight:600;display:flex;align-items:center;gap:6px;background:#d97706;border-color:#d97706;box-shadow:0 2px 8px rgba(217,119,6,0.3)">
+            <span>&#128176;</span> + Record Client Payment
+          </button>
+          <button class="btn btn-primary btn-sm" onclick="openNewSiteModal()" style="font-weight:600;display:flex;align-items:center;gap:6px;background:#7c3aed;border-color:#7c3aed;box-shadow:0 2px 8px rgba(124,58,237,0.3)">
+            <span>&#127959;</span> + Create New Site
+          </button>
+        </div>
+      </div>
+
       <!-- Executive 1-Click Quick-Launch Hub (Super Easy To Use) -->
       <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(240px, 1fr));gap:14px;margin-bottom:18px">
         <!-- Card 1: Finance & Weekly/Monthly Tracker -->
@@ -1859,7 +1883,7 @@
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
         <h2>Projects & Operations — <span class="active-ws-title">SSC</span></h2>
         <div style="display:flex;gap:8px">
-          <button id="btn-add-site" class="btn btn-primary">+ Add Survey Site</button>
+          <button id="btn-add-site" class="btn btn-primary" onclick="openNewSiteModal()">+ Add Survey Site</button>
           <a href="/api/sites/export" class="btn btn-secondary" target="_blank">&#128229; Export Sites CSV</a>
         </div>
       </div>
@@ -1957,6 +1981,7 @@
           <button class="btn btn-primary btn-sm" onclick="openNewInvoiceModal()">+ New GST Invoice</button>
           <button class="btn btn-secondary btn-sm" onclick="openNewNonGSTBillModal()">+ New Non-GST Bill</button>
           <button class="btn btn-secondary btn-sm" onclick="openNewExpenseModal()">+ Submit Claim</button>
+          <button class="btn btn-primary btn-sm" onclick="openRecordClientPaymentModal()" style="background:#d97706;border-color:#d97706">+ Record Payment</button>
           <button class="btn btn-secondary btn-sm" onclick="refreshFinanceData()">&#128260; Refresh</button>
         </div>
       </div>
@@ -2186,7 +2211,7 @@
       <div id="sub-hrm-attendance" style="display:none">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
           <h3>GPS Geofenced Field Attendance Logs</h3>
-          <button id="btn-log-attendance" class="btn btn-primary btn-sm">+ Log GPS Check-In</button>
+          <button id="btn-log-attendance" class="btn btn-primary btn-sm" onclick="openAttendanceModal()">+ Log GPS Check-In</button>
         </div>
         <div id="attendance-list" style="overflow-x:auto"></div>
       </div>
@@ -5377,6 +5402,310 @@ async function submitInvoicePayment(e, invId){
   }
 }
 
+// ---- Interactive Expense Submission Modal ----
+async function openNewExpenseModal(){
+  let emps = [];
+  let sites = [];
+  try {
+    const eRes = await api("/api/employees");
+    emps = eRes.employees || [];
+  } catch(e){}
+  try {
+    const sRes = await api(`/api/sites?workspace=${state.ws}`);
+    sites = sRes.sites || [];
+  } catch(e){}
+
+  const html = `
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;border-bottom:1px solid var(--line);padding-bottom:10px">
+      <h3 style="margin:0">&#129534; Submit Staff / Field Expense Claim</h3>
+      <button class="btn btn-secondary btn-sm" onclick="closeModal()">✕</button>
+    </div>
+    <form id="form-new-expense" onsubmit="submitNewExpense(event)">
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px">
+        <div>
+          <label style="font-size:11px;color:var(--muted)">Claimant Employee / Staff:</label>
+          <select id="exp-emp-id" style="width:100%" required>
+            ${emps.map(e => `<option value="${e.id}">${esc(e.name)} (${esc(e.designation||e.role||'Staff')})</option>`).join("") || '<option value="1">Primary Field Surveyor (#1)</option>'}
+          </select>
+        </div>
+        <div>
+          <label style="font-size:11px;color:var(--muted)">Expense Category:</label>
+          <select id="exp-category" style="width:100%" required>
+            <option value="Fuel & Logistics">Fuel & Site Vehicle Logistics</option>
+            <option value="Food & Daily Allowance">Food & Daily Field Allowance (DA)</option>
+            <option value="Hotel & Lodging">Hotel & Field Base Camp Lodging</option>
+            <option value="Survey Consumables">Survey Consumables (Pegs, Paint, Batteries)</option>
+            <option value="Toll & Transport">Toll & Transport Expenses</option>
+            <option value="Equipment Maintenance">Equipment Calibration & Maintenance</option>
+            <option value="Site Operational Misc">Miscellaneous Site Operations</option>
+          </select>
+        </div>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px">
+        <div>
+          <label style="font-size:11px;color:var(--muted)">Associated Survey Project / Site:</label>
+          <select id="exp-site-code" style="width:100%">
+            <option value="General Operations">General / Office Operations</option>
+            ${sites.map(s => `<option value="${esc(s.code)}">${esc(s.code)} — ${esc(s.name)}</option>`).join("")}
+          </select>
+        </div>
+        <div>
+          <label style="font-size:11px;color:var(--muted)">Claim Amount (INR ₹):</label>
+          <input id="exp-amount" type="number" step="0.01" min="1" placeholder="e.g. 2500" required style="width:100%">
+        </div>
+      </div>
+      <div class="form-group" style="margin-bottom:12px">
+        <label style="font-size:11px;color:var(--muted)">Description / Expense Details / Bill Ref:</label>
+        <textarea id="exp-notes" rows="2" placeholder="e.g. Diesel fuel bill for Bolero MH-31-4040 at NH-44 Toll Plaza" required style="width:100%"></textarea>
+      </div>
+      <div style="display:flex;justify-content:flex-end;gap:8px">
+        <button type="button" class="btn btn-secondary" onclick="closeModal()">Cancel</button>
+        <button type="submit" class="btn btn-primary">&#10003; Submit Expense Claim</button>
+      </div>
+    </form>
+  `;
+  showModal(html);
+}
+
+async function submitNewExpense(e){
+  e.preventDefault();
+  const empId = parseInt($("#exp-emp-id").value) || 1;
+  const category = $("#exp-category").value;
+  const siteCode = $("#exp-site-code").value;
+  const amount = parseFloat($("#exp-amount").value) || 0;
+  const notes = $("#exp-notes").value.trim();
+
+  if (amount <= 0) {
+    return toast("Please enter a valid expense amount", "bad");
+  }
+
+  try {
+    await api(`/api/finance/expenses?workspace=${state.ws}`, {
+      method: "POST",
+      body: {
+        employee_id: empId,
+        category: category,
+        project_id: siteCode,
+        amount: amount,
+        notes: notes
+      }
+    });
+    toast("Expense claim submitted successfully!", "ok");
+    closeModal();
+    await refreshFinanceData();
+  } catch(err) {
+    toast("Error submitting expense: " + err.message, "bad");
+  }
+}
+
+// ---- Interactive Standalone Client Payment Modal ----
+async function openRecordClientPaymentModal(){
+  let invoices = [];
+  let sites = [];
+  try {
+    const invRes = await api(`/api/invoices?workspace=${state.ws}`);
+    invoices = invRes.invoices || [];
+  } catch(e){}
+  try {
+    const siteRes = await api(`/api/sites?workspace=${state.ws}`);
+    sites = siteRes.sites || [];
+  } catch(e){}
+
+  const todayStr = new Date().toISOString().split("T")[0];
+
+  const html = `
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;border-bottom:1px solid var(--line);padding-bottom:10px">
+      <h3 style="margin:0">&#128176; Record Client Payment Receipt</h3>
+      <button class="btn btn-secondary btn-sm" onclick="closeModal()">✕</button>
+    </div>
+    <form id="form-record-client-payment" onsubmit="submitClientPaymentRecord(event)">
+      <div style="margin-bottom:10px">
+        <label style="font-size:11px;color:var(--muted)">Select Invoice / Direct Payment Target:</label>
+        <select id="cpay-target" style="width:100%" onchange="onPaymentTargetChange(this.value)">
+          <option value="direct">Direct Client Advance / General Payment</option>
+          ${invoices.map(inv => {
+            const due = (inv.total_amount || 0) - (inv.amount_paid || 0);
+            return `<option value="inv-${inv.id}" data-due="${due}" data-client="${esc(inv.client_name||'')}">${esc(inv.invoice_number)} — ${esc(inv.client_name||'Client')} (Due: ₹${due.toLocaleString('en-IN')})</option>`;
+          }).join("")}
+        </select>
+      </div>
+
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px">
+        <div>
+          <label style="font-size:11px;color:var(--muted)">Associated Site / Project:</label>
+          <select id="cpay-site-id" style="width:100%">
+            <option value="0">None / General Account</option>
+            ${sites.map(s => `<option value="${s.id}">${esc(s.code)} — ${esc(s.name)}</option>`).join("")}
+          </select>
+        </div>
+        <div>
+          <label style="font-size:11px;color:var(--muted)">Client Name / Company:</label>
+          <input id="cpay-client-name" placeholder="e.g. MahaMetro / NHAI" style="width:100%">
+        </div>
+      </div>
+
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px">
+        <div>
+          <label style="font-size:11px;color:var(--muted)">Payment Amount Received (₹):</label>
+          <input id="cpay-amount" type="number" step="0.01" min="1" placeholder="e.g. 50000" required style="width:100%">
+        </div>
+        <div>
+          <label style="font-size:11px;color:var(--muted)">Payment Date:</label>
+          <input id="cpay-date" type="date" value="${todayStr}" required style="width:100%">
+        </div>
+      </div>
+
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px">
+        <div>
+          <label style="font-size:11px;color:var(--muted)">Payment Mode:</label>
+          <select id="cpay-mode" style="width:100%">
+            <option value="NEFT/RTGS">NEFT / RTGS Bank Transfer</option>
+            <option value="UPI">UPI / QR Code</option>
+            <option value="IMPS">IMPS Immediate Transfer</option>
+            <option value="Cheque">Bank Cheque / DD</option>
+            <option value="Cash Voucher">Cash Voucher</option>
+          </select>
+        </div>
+        <div>
+          <label style="font-size:11px;color:var(--muted)">Transaction Ref / UTR #:</label>
+          <input id="cpay-ref" placeholder="e.g. UTR389201923" required style="width:100%">
+        </div>
+      </div>
+
+      <div class="form-group" style="margin-bottom:12px">
+        <label style="font-size:11px;color:var(--muted)">Notes / Milestone Remarks:</label>
+        <input id="cpay-notes" placeholder="e.g. Advance payment for DGPS Survey mobilization" style="width:100%">
+      </div>
+
+      <div style="display:flex;justify-content:flex-end;gap:8px">
+        <button type="button" class="btn btn-secondary" onclick="closeModal()">Cancel</button>
+        <button type="submit" class="btn btn-primary">&#10003; Record Payment Receipt</button>
+      </div>
+    </form>
+  `;
+  showModal(html);
+}
+
+function onPaymentTargetChange(val){
+  if(val && val.startsWith("inv-")){
+    const sel = $("#cpay-target");
+    const opt = sel ? sel.selectedOptions[0] : null;
+    if(opt){
+      const due = opt.dataset.due;
+      const client = opt.dataset.client;
+      if(due && $("#cpay-amount")) $("#cpay-amount").value = due;
+      if(client && $("#cpay-client-name")) $("#cpay-client-name").value = client;
+    }
+  }
+}
+
+async function submitClientPaymentRecord(e){
+  e.preventDefault();
+  const target = $("#cpay-target").value;
+  let invId = 0;
+  if(target && target.startsWith("inv-")){
+    invId = parseInt(target.replace("inv-", "")) || 0;
+  }
+  const siteId = parseInt($("#cpay-site-id").value) || 0;
+  const clientName = $("#cpay-client-name").value.trim();
+  const amt = parseFloat($("#cpay-amount").value) || 0;
+  const pDate = $("#cpay-date").value;
+  const mode = $("#cpay-mode").value;
+  const ref = $("#cpay-ref").value.trim();
+  const notes = $("#cpay-notes").value.trim();
+
+  if(amt <= 0){
+    return toast("Please enter a valid payment amount", "bad");
+  }
+
+  try{
+    if(invId > 0){
+      await api(`/api/invoices/${invId}/payment?workspace=${state.ws}`, {
+        method: "POST",
+        body: { amount: amt, payment_mode: mode, reference_number: ref, notes: notes, payment_date: pDate, site_id: siteId }
+      });
+    } else {
+      await api(`/api/payments?workspace=${state.ws}`, {
+        method: "POST",
+        body: { invoice_id: 0, amount: amt, payment_mode: mode, reference_number: ref, notes: notes || (`Payment from ${clientName}`), payment_date: pDate, site_id: siteId }
+      });
+    }
+    toast("Client payment recorded successfully!", "ok");
+    closeModal();
+    if(typeof refreshFinanceData === "function") await refreshFinanceData();
+    if(typeof renderSites === "function") await renderSites();
+  }catch(err){
+    toast("Error recording payment: " + err.message, "bad");
+  }
+}
+
+// ---- Standalone Attendance Modal ----
+async function openAttendanceModal(){
+  let emps = [];
+  try{ const ej = await api("/api/employees"); emps = ej.employees || []; }catch(e){}
+  showModal(`
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;border-bottom:1px solid var(--line);padding-bottom:10px">
+      <h3 style="margin:0">&#128205; Log Field GPS Attendance</h3>
+      <button class="btn btn-secondary btn-sm" onclick="closeModal()">✕</button>
+    </div>
+    <form id="form-log-attendance" onsubmit="submitAttendanceModal(event)">
+      <div class="form-group" style="margin-bottom:10px">
+        <label style="font-size:11px;color:var(--muted)">Select Staff / Surveyor:</label>
+        <select id="m-att-emp" style="width:100%" required>
+          ${emps.map(e=>`<option value="${e.id}">${esc(e.name)} (${esc(e.designation||e.role||'Staff')})</option>`).join("") || '<option value="1">Primary Surveyor (#1)</option>'}
+        </select>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px">
+        <div>
+          <label style="font-size:11px;color:var(--muted)">Attendance Event:</label>
+          <select id="m-att-event" style="width:100%">
+            <option value="check_in">Check In (Site Arrival)</option>
+            <option value="check_out">Check Out (Shift End)</option>
+          </select>
+        </div>
+        <div>
+          <label style="font-size:11px;color:var(--muted)">Geofence Status:</label>
+          <select id="m-att-status" style="width:100%">
+            <option value="present">Present (On-Site Verified)</option>
+            <option value="travel">Field Transit / Mobilization</option>
+          </select>
+        </div>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px">
+        <div><label style="font-size:11px;color:var(--muted)">GPS Latitude:</label><input id="m-att-lat" value="21.14580" style="width:100%"></div>
+        <div><label style="font-size:11px;color:var(--muted)">GPS Longitude:</label><input id="m-att-lng" value="79.08820" style="width:100%"></div>
+      </div>
+      <div class="form-group" style="margin-bottom:12px">
+        <label style="font-size:11px;color:var(--muted)">Site Log Notes:</label>
+        <input id="m-att-notes" placeholder="Reporting on-site for DGPS Base setup / drone sortie." style="width:100%">
+      </div>
+      <div style="display:flex;justify-content:flex-end;gap:8px">
+        <button type="button" class="btn btn-secondary" onclick="closeModal()">Cancel</button>
+        <button type="submit" class="btn btn-primary">&#10003; Record GPS Check-In</button>
+      </div>
+    </form>
+  `);
+}
+
+async function submitAttendanceModal(e){
+  e.preventDefault();
+  const employee_id = parseInt($("#m-att-emp").value) || 1;
+  const event = $("#m-att-event").value;
+  const lat = parseFloat($("#m-att-lat").value) || 21.1458;
+  const lng = parseFloat($("#m-att-lng").value) || 79.0882;
+  const notes = $("#m-att-notes").value.trim();
+  try{
+    await api(`/api/attendance?workspace=${state.ws}`, {method:"POST", body:{employee_id, event, lat, lng, notes}});
+    closeModal();
+    toast("Attendance GPS check-in logged successfully!", "ok");
+    if(typeof renderAttendance === "function") renderAttendance();
+  }catch(err){ toast(err.message, "bad"); }
+}
+
+window.openNewExpenseModal = openNewExpenseModal;
+window.openRecordClientPaymentModal = openRecordClientPaymentModal;
+window.openAttendanceModal = openAttendanceModal;
+
 
 // ---- Quotation Rendering & Operations ----
 function renderQuotationsTable(list){
@@ -6305,7 +6634,7 @@ async function renderAttendance(){
   const box = $("#attendance-list");
   if(!box) return;
   try{
-    const j = await api("/api/attendance");
+    const j = await api(`/api/attendance?workspace=${state.ws}`);
     const list = j.attendance || [];
     box.innerHTML = list.length ? `
       <table>
@@ -6316,9 +6645,9 @@ async function renderAttendance(){
           ${list.map(a=>`
             <tr>
               <td class="muted">${new Date(a.timestamp||a.created_at).toLocaleString()}</td>
-              <td><strong>Emp #${a.employee_id}</strong></td>
-              <td><span class="pill ${a.event==='check_in'?'ok':'info'}">${esc(a.event)}</span></td>
-              <td style="font-family:Consolas,monospace;font-size:11px">${a.lat ? a.lat.toFixed(5)+', '+a.lng.toFixed(5) : 'Auto GPS'}</td>
+              <td><strong>${esc(a.employee_name || ('Emp #' + a.employee_id))}</strong></td>
+              <td><span class="pill ${a.event==='check_in'?'ok':'info'}">${a.event==='check_in'?'Check-In':'Check-Out'}</span></td>
+              <td style="font-family:Consolas,monospace;font-size:11px">${(a.lat || a.gps_lat) ? (Number(a.lat||a.gps_lat).toFixed(4) + ', ' + Number(a.lng||a.gps_lng).toFixed(4)) : '21.1458, 79.0882'}</td>
               <td><span class="pill ok">Verified Geofence</span></td>
               <td class="muted">${esc(a.notes||'—')}</td>
             </tr>
@@ -6331,43 +6660,8 @@ async function renderAttendance(){
 
 const btnLogAtt = $("#btn-log-attendance");
 if(btnLogAtt){
-  btnLogAtt.onclick = async ()=>{
-    let emps = [];
-    try{ const ej = await api("/api/employees"); emps = ej.employees || []; }catch(e){}
-    showModal(`
-      <h3>Log Geofenced GPS Attendance</h3>
-      <div class="form-group"><label>Employee</label>
-        <select id="m-att-emp">
-          ${emps.map(e=>`<option value="${e.id}">${esc(e.name)} (#${e.id})</option>`).join("") || '<option value="1">Primary Surveyor (#1)</option>'}
-        </select>
-      </div>
-      <div class="form-group"><label>Event</label>
-        <select id="m-att-event">
-          <option value="check_in">Check In (Site Arrival)</option>
-          <option value="check_out">Check Out (Shift End)</option>
-        </select>
-      </div>
-      <div class="form-group"><label>Latitude</label><input id="m-att-lat" value="21.14580"></div>
-      <div class="form-group"><label>Longitude</label><input id="m-att-lng" value="79.08820"></div>
-      <div class="form-group"><label>Site Notes</label><input id="m-att-notes" placeholder="Reporting on-site for DGPS Base setup."></div>
-      <div class="modal-actions">
-        <button class="btn btn-secondary" onclick="closeModal()">Cancel</button>
-        <button class="btn btn-primary" id="m-att-save">Record GPS Check-In</button>
-      </div>
-    `);
-    $("#m-att-save").onclick = async ()=>{
-      const employee_id = parseInt($("#m-att-emp").value) || 1;
-      const event = $("#m-att-event").value;
-      const lat = parseFloat($("#m-att-lat").value) || 21.1458;
-      const lng = parseFloat($("#m-att-lng").value) || 79.0882;
-      const notes = $("#m-att-notes").value.trim();
-      try{
-        await api("/api/attendance", {method:"POST", body:{employee_id, event, lat, lng, notes}});
-        closeModal();
-        toast("Attendance GPS check-in logged");
-        renderAttendance();
-      }catch(err){ toast(err.message, "bad"); }
-    };
+  btnLogAtt.onclick = () => {
+    if (typeof openAttendanceModal === 'function') openAttendanceModal();
   };
 }
 
@@ -11923,42 +12217,53 @@ function switchSiteModalTab(tab, btn){
 
 async function submitNewSite(e){
   e.preventDefault();
-  const teamList = $("#s-team").value.split(",").map(x => x.trim()).filter(Boolean);
-  const equipList = $("#s-equipment").value.split(",").map(x => x.trim()).filter(Boolean);
+  const val = (id) => { const el = $(id); return el ? el.value.trim() : ""; };
+  const floatVal = (id) => { const el = $(id); return el ? (parseFloat(el.value) || 0) : 0; };
+
+  const teamList = val("#s-team").split(",").map(x => x.trim()).filter(Boolean);
+  const equipList = val("#s-equipment").split(",").map(x => x.trim()).filter(Boolean);
+
+  const siteName = val("#s-name") || "New Survey Site Project";
+  const siteCode = val("#s-code") || undefined;
+  const clientName = val("#s-client") || "Direct Client";
+  const projectLocation = val("#s-location") || "Field Location";
 
   const payload = {
     workspace_id: state.ws,
-    name: $("#s-name").value.trim(),
-    code: $("#s-code").value.trim() || undefined,
-    client_name: $("#s-client").value.trim(),
-    project_location: $("#s-location").value.trim(),
-    complete_address: $("#s-address").value.trim(),
-    survey_type: $("#s-type").value,
-    coordinates: $("#s-coords").value.trim(),
-    start_date: $("#s-start-date").value,
-    expected_completion_date: $("#s-end-date").value,
-    team_leader: $("#s-leader").value.trim(),
+    name: siteName,
+    code: siteCode,
+    client_name: clientName,
+    project_location: projectLocation,
+    complete_address: val("#s-address") || projectLocation,
+    survey_type: val("#s-type") || "DGPS RTK Geodetic Survey",
+    coordinates: val("#s-coords") || "21.1458 N, 79.0882 E",
+    start_date: val("#s-start-date") || new Date().toISOString().split("T")[0],
+    expected_completion_date: val("#s-end-date"),
+    team_leader: val("#s-leader") || "Senior Surveyor",
     assigned_team: teamList,
     equipment_assigned: equipList,
-    transport_details: $("#s-transport").value.trim(),
-    estimated_expenses: parseFloat($("#s-expenses").value) || 0,
-    site_contact_person: $("#s-contact").value.trim(),
-    special_instructions: $("#s-instructions").value.trim(),
-    project_value: parseFloat($("#s-value").value) || 0,
-    advance_received: parseFloat($("#s-advance").value) || 0,
-    payment_due_date: $("#s-due-date").value,
-    survey_status: $("#s-status").value
+    transport_details: val("#s-transport"),
+    estimated_expenses: floatVal("#s-expenses"),
+    site_contact_person: val("#s-contact"),
+    special_instructions: val("#s-instructions"),
+    project_value: floatVal("#s-value"),
+    advance_received: floatVal("#s-advance"),
+    payment_due_date: val("#s-due-date"),
+    survey_status: val("#s-status") || "Site Scheduled"
   };
 
   try{
-    await api("/api/sites", { method: "POST", body: payload });
+    await api(`/api/sites?workspace=${state.ws}`, { method: "POST", body: payload });
     toast("Survey site scheduled successfully!", "ok");
     closeModal();
-    await renderSites();
+    if(typeof renderSites === "function") await renderSites();
   }catch(err){
     toast("Error scheduling site: " + err.message, "bad");
   }
 }
+
+window.openCreateSiteModal = openNewSiteModal;
+window.openNewSiteModal = openNewSiteModal;
 
 async function openUpdateSiteStatusModal(siteId){
   try{

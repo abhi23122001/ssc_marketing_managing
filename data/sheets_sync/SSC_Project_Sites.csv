@@ -15,3 +15,6 @@ Site ID,Workspace,Site Code,Site Name,Location / Address,Geofence Radius (m),Sta
 15,SSC,SITE-HSR-4625,High-Speed Rail Corridor Topo Survey,"Ch. 140 to 185 km, Gujarat",150.0,active,2026-11-23 03:27:05
 16,SSC,SITE-HSR-4780,High-Speed Rail Corridor Topo Survey,"Ch. 140 to 185 km, Gujarat",150.0,active,2026-11-23 03:29:40
 21,SSC,SITE-NGP-METRO-02-5332,Nagpur Metro Reach-4 Alignment & Geodetic Control,"Metro Pillar 120 to 240, Wardha Rd, Nagpur 440022",150.0,active,2026-11-23 03:38:52
+22,SSC,SITE-SSC-001,Nagpur Metro Corridor Topographic Survey,"Sitabuldi Metro Station Camp, Nagpur",150.0,active,2026-11-30 00:01:51
+23,SSC,SITE-SSC-002,Nagpur Metro Corridor Topographic Survey,"Sitabuldi Metro Station Camp, Nagpur",150.0,active,2026-11-30 00:02:55
+24,SSC,SITE-SSC-003,Bhopal Smart City Cadastral Survey,"TT Nagar Camp, Bhopal",150.0,active,2026-11-30 00:15:17

@@ -262,6 +262,12 @@ class Store:
         from .domains.task_management import ensure_tasks_schema
         ensure_tasks_schema(self.conn)
         try:
+            site_cols = {r[1] for r in self.conn.execute("PRAGMA table_info(sites)").fetchall()}
+            if site_cols and "status" not in site_cols:
+                self.conn.execute("ALTER TABLE sites ADD COLUMN status TEXT DEFAULT 'active'")
+        except Exception:
+            pass
+        try:
             from .domains.auto_connector import auto_connect_all_integrations
             auto_connect_all_integrations(self.conn, "SSC")
             auto_connect_all_integrations(self.conn, "INFRA")

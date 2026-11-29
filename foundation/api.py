@@ -514,7 +514,7 @@ class Handler(BaseHTTPRequestHandler):
             elif path.startswith("/api/sites"):
                 self._handle_sites_route(path, user)
                 return
-            elif path.startswith("/api/finance"):
+            elif path.startswith("/api/finance") or path.startswith("/api/expenses"):
                 self._handle_finance_route(path, user)
                 return
             elif path.startswith("/api/employees"):
@@ -916,10 +916,10 @@ class Handler(BaseHTTPRequestHandler):
                 vendor = self.store.create_vendor(ws, name, cat, contact)
                 self._json_ok({"vendor": vendor}, 201)
                 return
-        if len(parts) >= 3 and parts[2] == "expenses":
+        if (len(parts) >= 3 and parts[2] == "expenses") or (len(parts) >= 2 and parts[1] == "expenses"):
             if self.command == "GET":
                 claims = self.store.list_expense_claims(ws)
-                self._json_ok({"expenses": claims})
+                self._json_ok({"expenses": claims, "claims": claims, "count": len(claims)})
                 return
             if self.command == "POST":
                 data = _read_json(self)
@@ -927,7 +927,7 @@ class Handler(BaseHTTPRequestHandler):
                 if amt <= 0:
                     self._json_err("valid positive amount required", 400)
                     return
-                actor_id = user.get("user_id") or user.get("id") or 1
+                actor_id = int(data.get("employee_id") or user.get("user_id") or user.get("id") or 1)
                 cat = data.get("category", "travel")
                 notes = data.get("notes", "")
                 project_id = data.get("project_id", "")
@@ -941,7 +941,7 @@ class Handler(BaseHTTPRequestHandler):
                     self.store.create_approval(ws, f"Expense Claim: {cat.title()} - INR {amt:,.2f}", notes or f"Claim by user {user.get('username')}", actor_id, res_key)
                 except Exception:
                     pass
-                self._json_ok({"expense": claim}, 201)
+                self._json_ok({"expense": claim, "claim": claim, "ok": True}, 201)
                 return
         self._json_err("not found", 404)
 
@@ -1178,16 +1178,49 @@ class Handler(BaseHTTPRequestHandler):
             self._json_err(err, 403)
             return
         parts = [x for x in path.split("/") if x]
-        if len(parts) == 2 and parts[1] == "payments":
+        if len(parts) >= 2 and parts[1] == "payments":
             if self.command == "GET":
                 payments = self.store.list_payments(ws)
                 self._json_ok({"payments": payments, "count": len(payments)})
                 return
             if self.command == "POST":
                 data = _read_json(self)
-                inv_id = int(data.get("invoice_id"))
-                updated = self.store.record_payment(ws, inv_id, data)
-                self._json_ok({"payment": data, "invoice": updated}, 201)
+                from datetime import datetime
+                inv_id = int(data.get("invoice_id") or 0)
+                amount = float(data.get("amount") or 0.0)
+                if amount <= 0:
+                    self._json_err("valid positive amount required", 400)
+                    return
+                mode = data.get("payment_mode") or "NEFT/RTGS"
+                ref = data.get("reference_number") or ""
+                p_date = data.get("payment_date") or datetime.now().strftime("%Y-%m-%d")
+                notes = data.get("notes") or ""
+                site_id = int(data.get("site_id") or 0)
+
+                updated = None
+                if inv_id > 0:
+                    updated = self.store.record_payment(ws, inv_id, data)
+                else:
+                    cur = self.store.conn.cursor()
+                    cur.execute("""
+                        INSERT INTO business_payments (
+                            workspace_id, invoice_id, payment_date, amount, payment_mode, reference_number, notes
+                        ) VALUES (?, 0, ?, ?, ?, ?, ?)
+                    """, (ws, p_date, amount, mode, ref, notes))
+                    self.store.conn.commit()
+
+                if site_id > 0:
+                    try:
+                        from .domains import lifecycle_enhancements
+                        user_name = user.get("name") or user.get("username") or "Admin"
+                        lifecycle_enhancements.update_site_payment(self.store.conn, site_id, {
+                            "payment_received": amount,
+                            "last_followup_date": p_date,
+                        }, user_name)
+                    except Exception:
+                        pass
+
+                self._json_ok({"payment": data, "invoice": updated, "ok": True}, 201)
                 return
         self._json_err("not found", 404)
 
@@ -1439,30 +1472,49 @@ class Handler(BaseHTTPRequestHandler):
         if not self._has(user, "resource:read"):
             self._json_err("resource:read not permitted", 403)
             return
-        ws = user.get("workspace_id") or "SSC"
+        ws, err = self._get_request_workspace(user)
+        if err:
+            self._json_err(err, 403)
+            return
         if path == "/api/employees/export":
             rows = self.store.list_employees(ws)
             self._send_csv(f"employees_{ws}.csv", ["id", "employee_id", "name", "designation", "role", "email", "phone", "status", "hire_date"], rows)
             return
         if self.command == "GET":
-            rows = self.store.list_attendance(ws)
-            self._json_ok({"attendance": rows, "count": len(rows)})
+            rows = self.store.list_attendance(ws if ws != "ALL" else None)
+            clean_rows = []
+            for r in rows:
+                item = dict(r)
+                item["lat"] = float(item.get("gps_lat") or 0.0)
+                item["lng"] = float(item.get("gps_lng") or 0.0)
+                item["event"] = "check_out" if item.get("check_out") else "check_in"
+                item["timestamp"] = item.get("check_in") or item.get("created_at")
+                clean_rows.append(item)
+            self._json_ok({"attendance": clean_rows, "count": len(clean_rows)})
             return
         if self.command == "POST":
             data = _read_json(self)
-            emp_id = int(data.get("employee_id", 0))
+            emp_id = int(data.get("employee_id") or 0)
             if not emp_id:
-                self._json_err("employee_id required", 400)
-                return
+                first_emp = self.store.fetchone("SELECT id FROM employees WHERE workspace_id=? LIMIT 1", (ws,))
+                emp_id = first_emp["id"] if first_emp else (user.get("user_id") or user.get("id") or 1)
+            event_type = data.get("event") or "check_in"
+            lat = float(data.get("lat") or 21.1458)
+            lng = float(data.get("lng") or 79.0882)
+            notes = data.get("notes") or ""
             log = self.store.log_attendance(
                 workspace_id=ws,
                 employee_id=emp_id,
-                event=data.get("event", "check_in"),
-                lat=float(data.get("lat", 0.0)),
-                lng=float(data.get("lng", 0.0)),
-                notes=data.get("notes", ""),
+                event=event_type,
+                lat=lat,
+                lng=lng,
+                notes=notes,
             )
-            self._json_ok({"log": log}, 201)
+            res_item = dict(log) if log else {}
+            res_item["lat"] = lat
+            res_item["lng"] = lng
+            res_item["event"] = event_type
+            self._json_ok({"log": res_item, "ok": True}, 201)
             return
         self._json_err("method not allowed", 405)
 
@@ -2152,7 +2204,7 @@ class Handler(BaseHTTPRequestHandler):
             elif path.startswith("/api/sites"):
                 self._handle_sites_route(path, user)
                 return
-            elif path.startswith("/api/finance"):
+            elif path.startswith("/api/finance") or path.startswith("/api/expenses"):
                 self._handle_finance_route(path, user)
                 return
             elif path.startswith("/api/employees"):
