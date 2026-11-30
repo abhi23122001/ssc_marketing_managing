@@ -4,3 +4,6 @@ Expense ID,Workspace,Employee ID,Category,Amount,Currency,Status,Notes,Submitted
 4,SSC,1,Fuel & Logistics,2800.0,INR,submitted,Vehicle fuel for DGPS survey trip,2026-11-29T18:45:17Z,2026-11-29T18:45:17Z
 5,SSC,1,Food & Daily Allowance,1200.0,INR,submitted,Survey crew field lunch,2026-11-29T18:45:17Z,2026-11-29T18:45:17Z
 6,SSC,3,Travel & Fuel,1000.0,INR,submitted,Test expense claim,2026-11-30T07:25:47Z,2026-11-30T07:25:47Z
+7,SSC,3,Travel & Fuel,500.0,INR,submitted,Final verification,2026-11-30T07:33:27Z,2026-11-30T07:33:27Z
+8,SSC,3,Travel & Fuel,500.0,INR,submitted,Final verification,2026-11-30T07:34:07Z,2026-11-30T07:34:07Z
+9,SSC,1,Fuel & Logistics,1500.0,INR,submitted,Test expense,2026-11-30T07:53:24Z,2026-11-30T07:53:24Z
