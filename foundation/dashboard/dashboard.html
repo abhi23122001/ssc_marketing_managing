@@ -2470,6 +2470,7 @@
             <button id="subtitle-generate" class="btn btn-primary">Generate subtitles</button>
             <p id="subtitle-status" role="status"></p>
             <label for="subtitle-text">Editable SRT subtitles</label><textarea id="subtitle-text" rows="8"></textarea>
+            <label><input id="subtitle-burn" type="checkbox"> Burn edited SRT into final reel (timings must match reel)</label>
             <button id="subtitle-download" class="btn btn-secondary">Download SRT</button>
           </div>
           <label for="new-reel-audio">Optional licensed background music asset ID</label>
@@ -7391,7 +7392,7 @@ async function renderAiVideoStudio(){
       });
       const audio = $("#new-reel-audio").value;
       const ws=state.ws;
-      const j = await api("/api/studio/ai-video/queue",{method:"POST",body:{clips,audio_asset_id:audio?Number(audio):null,voice_asset_id:$("#new-reel-voice").value?Number($("#new-reel-voice").value):null,workspace_id:ws}});
+      const j = await api("/api/studio/ai-video/queue",{method:"POST",body:{clips,audio_asset_id:audio?Number(audio):null,voice_asset_id:$("#new-reel-voice").value?Number($("#new-reel-voice").value):null,subtitle_srt:$("#subtitle-burn").checked?$("#subtitle-text").value:"",workspace_id:ws}});
       if(!j.job_id) throw new Error("Job submission not confirmed.");
       if(state.ws!==ws)return;
       $("#new-reel-job").value=j.job_id;
