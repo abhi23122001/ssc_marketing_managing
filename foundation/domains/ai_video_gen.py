@@ -221,6 +221,8 @@ def render_media_reel(store: Store, workspace_id: str, clips: List[Dict[str, Any
         inputs.append((source, row[1], start, duration))
     if total > 90:
         raise ValueError("Maximum reel duration is 90 seconds")
+    # Optional per-clip captions, authored by the user or an upstream AI planner.
+    captions = [str(clip.get("caption", "")).strip()[:300] for clip in clips]
     audio_source = None
     if audio_asset_id is not None:
         row = store.conn.execute("SELECT filename, file_type FROM social_media_assets WHERE id=? AND workspace_id=?", (int(audio_asset_id), workspace_id)).fetchone()
@@ -229,8 +231,8 @@ def render_media_reel(store: Store, workspace_id: str, clips: List[Dict[str, Any
         audio_source = (root / row[0]).resolve()
         if not audio_source.is_relative_to(data_root) or not audio_source.is_file():
             raise ValueError("Audio file unavailable")
-    def run(args):
-        result = subprocess.run([FFMPEG, "-nostdin", "-y", *args], capture_output=True, timeout=300)
+    def run(args, cwd=None):
+        result = subprocess.run([FFMPEG, "-nostdin", "-y", *args], capture_output=True, timeout=300, cwd=cwd)
         if result.returncode:
             raise RuntimeError("FFmpeg could not render the selected media")
     name = f"reel_{workspace_id}_{uuid.uuid4().hex}.mp4"
@@ -240,10 +242,17 @@ def render_media_reel(store: Store, workspace_id: str, clips: List[Dict[str, Any
             temp = Path(temp)
             for i, (source, kind, start, duration) in enumerate(inputs):
                 args = ["-loop", "1"] if kind == "image" else ["-ss", str(start)]
+                vf = "scale=1080:1920:force_original_aspect_ratio=decrease,pad=1080:1920:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30,tpad=stop_mode=clone:stop_duration=90"
+                if captions[i]:
+                    import textwrap
+                    caption_file = temp / f"caption{i}.txt"
+                    caption_file.write_text("\n".join(textwrap.wrap(captions[i], width=36)), encoding="utf-8")
+                    # Use a relative, generated filename; never interpolate user text into a filter.
+                    vf += f",drawtext=textfile=caption{i}.txt:expansion=none:fontsize=48:fontcolor=white:box=1:boxcolor=black@0.65:boxborderw=16:x=(w-tw)/2:y=h-th-240"
                 run([*args, "-i", str(source), "-t", str(duration), "-an",
-                     "-vf", "scale=1080:1920:force_original_aspect_ratio=decrease,pad=1080:1920:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30,tpad=stop_mode=clone:stop_duration=90",
+                     "-vf", vf,
                      "-c:v", "libx264", "-preset", "fast", "-pix_fmt", "yuv420p",
-                     str(temp / f"clip{i}.mp4")])
+                     str(temp / f"clip{i}.mp4")], cwd=temp)
             manifest = temp / "concat.txt"
             manifest.write_text("".join(f"file 'clip{i}.mp4'\n" for i in range(len(inputs))), encoding="utf-8")
             if audio_source:
