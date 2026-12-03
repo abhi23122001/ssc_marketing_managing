@@ -2425,7 +2425,25 @@
 
       <!-- Replacement media reel studio -->
       <div id="sub-mkt-ai-video" style="display:none">
-        <h3>Media Reel Studio</h3>
+        <h3>AI Video &amp; Media Reel Studio</h3>
+        <div class="card">
+          <h4>Veo 3 — Generate video</h4>
+          <textarea id="veo-prompt" rows="4" placeholder="Describe your video"></textarea>
+          <select id="veo-ratio"><option value="9:16">Vertical 9:16</option><option value="16:9">Landscape 16:9</option></select>
+          <label><input type="checkbox" id="veo-paid"> I authorize one paid generation request. Provider charges may apply.</label>
+          <button class="btn btn-primary" id="veo-submit">Submit Veo generation</button>
+          <input type="number" min="1" id="veo-job" placeholder="Job ID">
+          <button class="btn" id="veo-check">Check job status</button>
+          <p id="veo-status" role="status"></p>
+        </div>
+        <div class="card">
+          <h4>Hermes reel planner (metadata only)</h4>
+          <input id="reel-plan-assets" placeholder="Media asset IDs, comma separated">
+          <textarea id="reel-plan-brief" rows="3" placeholder="Describe the reel"></textarea>
+          <label>Target seconds <input id="reel-plan-duration" type="number" min="5" max="90" value="30"></label>
+          <button class="btn" id="reel-plan-submit">Generate editable plan</button>
+          <p id="reel-plan-status" role="status"></p>
+        </div>
         <p>Combine workspace photos and videos into a vertical reel. Select asset IDs from the media library.</p>
         <div class="card">
           <label for="new-reel-clips">Clips: asset ID, start seconds, duration seconds, optional caption (one per line)</label>
@@ -7206,6 +7224,43 @@ async function renderAiImageStudio(){
 async function renderAiVideoStudio(){
   const btn = $("#new-reel-render");
   if(!btn) return;
+  $("#veo-submit").onclick = async ()=>{
+    const b=$("#veo-submit"), status=$("#veo-status");
+    if(!$("#veo-paid").checked){status.textContent="Explicit paid approval required.";return;}
+    b.disabled=true;
+    $("#veo-paid").checked=false;
+    try {
+      const j=await api("/api/studio/veo/submit",{method:"POST",body:{prompt:$("#veo-prompt").value,aspect_ratio:$("#veo-ratio").value,approve_paid:true,workspace_id:state.ws}});
+      if(!j.job_id) throw new Error("Submission not confirmed.");
+      $("#veo-job").value=j.job_id;
+      status.textContent="Job "+j.job_id+": "+j.status;
+    }catch(e){status.textContent=(e.message||"Submission unconfirmed")+" Do not retry blindly.";}
+    finally{b.disabled=false;}
+  };
+  $("#veo-check").onclick=async()=>{
+    const b=$("#veo-check"), status=$("#veo-status"), id=Number($("#veo-job").value);
+    if(!Number.isInteger(id)||id<1){status.textContent="Enter a valid job ID.";return;}
+    b.disabled=true;
+    try{
+      const j=await api("/api/studio/veo/status?job_id="+id+"&workspace_id="+encodeURIComponent(state.ws));
+      status.textContent="Job "+id+": "+j.status;
+    }catch(e){status.textContent=e.message||"Status unavailable";}
+    finally{b.disabled=false;}
+  };
+  $("#reel-plan-submit").onclick=async()=>{
+    const b=$("#reel-plan-submit"), status=$("#reel-plan-status"), ws=state.ws;
+    b.disabled=true;
+    try{
+      const ids=$("#reel-plan-assets").value.split(",").map(x=>Number(x.trim()));
+      if(ids.some(x=>!Number.isInteger(x)||x<1)) throw new Error("Enter valid asset IDs.");
+      const j=await api("/api/studio/ai-video/plan-media",{method:"POST",body:{asset_ids:ids,brief:$("#reel-plan-brief").value,target_seconds:Number($("#reel-plan-duration").value),workspace_id:ws}});
+      if(state.ws!==ws) throw new Error("Workspace changed; regenerate plan.");
+      if(!Array.isArray(j.clips)) throw new Error("No valid plan returned.");
+      $("#new-reel-clips").value=j.clips.map(c=>[c.asset_id,c.start,c.duration,String(c.caption||"").replace(/[\r\n]+/g," ")].join(",")).join("\n");
+      status.textContent="Plan ready. Review clips before rendering.";
+    }catch(e){status.textContent=e.message||"Planning failed";}
+    finally{b.disabled=false;}
+  };
   btn.onclick = async ()=>{
     const status = $("#new-reel-status"), link = $("#new-reel-download");
     link.style.display = "none";
