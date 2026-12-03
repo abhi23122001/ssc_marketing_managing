@@ -3580,7 +3580,7 @@ class Handler(BaseHTTPRequestHandler):
                 return
             from foundation.domains import ai_video_gen
             try:
-                res = ai_video_gen.plan_media_reel(self.store, ws, data.get("asset_ids", []), data.get("brief", ""), int(data.get("target_seconds", 30)))
+                res = ai_video_gen.plan_media_reel(self.store, ws, data.get("asset_ids", []), data.get("brief", ""), int(data.get("target_seconds", 30)), visual_context=data.get("visual_context"))
             except (ValueError, TypeError):
                 self._json_err("Invalid reel planning request", 400)
                 return
