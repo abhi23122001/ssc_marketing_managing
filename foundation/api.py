@@ -3590,6 +3590,21 @@ class Handler(BaseHTTPRequestHandler):
             self._json_ok(res)
             return
 
+        if path in ("/api/studio/ai-video/queue", "/api/studio/ai-video/job"):
+            if self.command != "POST" or user.get("role") not in ("Owner", "Manager"):
+                self._json_err("forbidden", 403)
+                return
+            from foundation.domains import cloud_jobs
+            try:
+                if path.endswith("/queue"):
+                    res = cloud_jobs.enqueue(self.store, ws, uid, data.get("clips", []), data.get("audio_asset_id"))
+                else:
+                    res = cloud_jobs.status(self.store, ws, int(data.get("job_id", 0)))
+                self._json_ok(res)
+            except (ValueError, TypeError):
+                self._json_err("Invalid job request", 400)
+            return
+
         if path == "/api/studio/ai-video/render-media":
             if self.command != "POST":
                 self._json_err("method not allowed", 405)
