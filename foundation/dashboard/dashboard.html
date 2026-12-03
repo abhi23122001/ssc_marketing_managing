@@ -2476,6 +2476,7 @@
           <label for="new-reel-audio">Optional licensed background music asset ID</label>
           <input id="new-reel-audio" type="number" min="1">
           <label for="new-reel-voice">Optional narration asset ID (not looped)</label><input id="new-reel-voice" type="number" min="1">
+          <label for="new-reel-logo">Optional company logo image asset ID</label><input id="new-reel-logo" type="number" min="1">
           <button id="new-reel-render" class="btn btn-primary">Queue vertical MP4</button>
           <label for="new-reel-job">Render job ID</label><input id="new-reel-job" type="number" min="1"><button id="new-reel-check" class="btn btn-secondary">Check job status</button>
           <p id="new-reel-status" role="status"></p>
@@ -7392,7 +7393,7 @@ async function renderAiVideoStudio(){
       });
       const audio = $("#new-reel-audio").value;
       const ws=state.ws;
-      const j = await api("/api/studio/ai-video/queue",{method:"POST",body:{clips,audio_asset_id:audio?Number(audio):null,voice_asset_id:$("#new-reel-voice").value?Number($("#new-reel-voice").value):null,subtitle_srt:$("#subtitle-burn").checked?$("#subtitle-text").value:"",workspace_id:ws}});
+      const j = await api("/api/studio/ai-video/queue",{method:"POST",body:{clips,audio_asset_id:audio?Number(audio):null,voice_asset_id:$("#new-reel-voice").value?Number($("#new-reel-voice").value):null,subtitle_srt:$("#subtitle-burn").checked?$("#subtitle-text").value:"",logo_asset_id:$("#new-reel-logo").value?Number($("#new-reel-logo").value):null,workspace_id:ws}});
       if(!j.job_id) throw new Error("Job submission not confirmed.");
       if(state.ws!==ws)return;
       $("#new-reel-job").value=j.job_id;
