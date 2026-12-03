@@ -94,3 +94,75 @@ def job_status(store, workspace_id, job_id):
     store.conn.commit()
     # Provider download URLs are kept server-side.
     return {"job_id":job_id,"status":result["status"]}
+
+
+def import_job_video(store, workspace_id, job_id):
+    """Import a completed provider video without submitting a new generation."""
+    import hashlib
+    import subprocess
+    import shutil
+    import uuid
+    from pathlib import Path
+    from urllib.parse import urlsplit
+    from ..config import project_root
+    ensure_jobs(store)
+    job = store.conn.execute("SELECT operation,status FROM studio_veo_jobs WHERE id=? AND workspace_id=?", (job_id,workspace_id)).fetchone()
+    if not job or not job[0]:
+        raise LookupError("Video job unavailable")
+    existing = store.conn.execute("SELECT id FROM social_media_assets WHERE workspace_id=? AND filename=?", (workspace_id, f"data/m19_output/veo_job_{job_id}.mp4")).fetchone()
+    if existing:
+        return {"asset_id":existing[0],"status":"imported"}
+    result = poll_video(job[0])
+    if result["status"] != "ready":
+        raise RuntimeError("Video is not ready")
+    uri = result["samples"][0].get("video", {}).get("uri", "")
+    def validate_url(url):
+        p = urlsplit(url)
+        if p.scheme != "https" or p.hostname != "generativelanguage.googleapis.com" or p.username or p.password or p.port not in (None,443):
+            raise ValueError("Untrusted provider download URL")
+    validate_url(uri)
+    class SafeRedirect(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, req, fp, code, msg, headers, newurl):
+            validate_url(newurl)
+            return super().redirect_request(req, fp, code, msg, headers, newurl)
+    root = Path(project_root()).resolve()
+    folder = root / "data" / "m19_output"
+    folder.mkdir(parents=True, exist_ok=True)
+    target = folder / f"veo_job_{job_id}.mp4"
+    temp = folder / (uuid.uuid4().hex + ".mp4")
+    digest = hashlib.sha256()
+    try:
+        req = urllib.request.Request(uri, headers={"x-goog-api-key":os.environ["GEMINI_API_KEY"]})
+        with urllib.request.build_opener(SafeRedirect()).open(req,timeout=60) as response, temp.open("xb") as out:
+            size = 0
+            while True:
+                chunk = response.read(1024*1024)
+                if not chunk:
+                    break
+                size += len(chunk)
+                if size > 250*1024*1024:
+                    raise ValueError("Video exceeds import size limit")
+                digest.update(chunk)
+                out.write(chunk)
+        probe = subprocess.run([shutil.which("ffprobe") or "ffprobe","-v","error","-show_streams","-show_format","-of","json",str(temp)],capture_output=True,timeout=30,check=True)
+        meta = json.loads(probe.stdout)
+        video = next(s for s in meta["streams"] if s["codec_type"] == "video")
+        duration = float(meta["format"]["duration"])
+        if not 0 < duration <= 120:
+            raise ValueError("Invalid video duration")
+        store.conn.execute("BEGIN IMMEDIATE")
+        try:
+            existing = store.conn.execute("SELECT id FROM social_media_assets WHERE workspace_id=? AND filename=?", (workspace_id,target.relative_to(root).as_posix())).fetchone()
+            if existing:
+                store.conn.commit()
+                return {"asset_id":existing[0],"status":"imported"}
+            temp.replace(target)
+            cur = store.conn.execute("INSERT INTO social_media_assets (workspace_id,filename,file_type,content_type,duration_seconds,resolution,frame_rate,has_audio,checksum,status,thumb_url) VALUES (?,?,'video','video/mp4',?,?,?,?,?,'ready','')",(workspace_id,target.relative_to(root).as_posix(),duration,f'{video["width"]}x{video["height"]}',video.get("avg_frame_rate",""),int(any(s["codec_type"]=="audio" for s in meta["streams"])),digest.hexdigest()[:16]))
+            store.conn.execute("UPDATE studio_veo_jobs SET status='imported' WHERE id=? AND workspace_id=?",(job_id,workspace_id))
+            store.conn.commit()
+            return {"asset_id":cur.lastrowid,"status":"imported"}
+        except Exception:
+            store.conn.rollback()
+            raise
+    finally:
+        temp.unlink(missing_ok=True)
