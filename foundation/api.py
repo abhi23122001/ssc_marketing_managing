@@ -3523,7 +3523,7 @@ class Handler(BaseHTTPRequestHandler):
             from foundation.domains import veo_video_gen
             try:
                 if path.endswith("/submit") and self.command == "POST":
-                    res = veo_video_gen.submit_job(self.store, ws, uid, data.get("prompt", ""), data.get("aspect_ratio", "9:16"), data.get("approve_paid", False))
+                    res = veo_video_gen.submit_job(self.store, ws, uid, data.get("prompt", ""), data.get("aspect_ratio", "9:16"), data.get("approve_paid", False), image_asset_id=data.get("image_asset_id"))
                 elif path.endswith("/import") and self.command == "POST":
                     res = veo_video_gen.import_job_video(self.store, ws, int(data.get("job_id", 0)))
                 elif path.endswith("/status") and self.command == "GET":
