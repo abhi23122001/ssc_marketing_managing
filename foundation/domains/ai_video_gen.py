@@ -26,6 +26,9 @@ import shutil
 import sqlite3
 import subprocess
 import time
+import uuid
+import re
+import math
 from datetime import datetime, timezone, timedelta
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -39,86 +42,12 @@ MEDIA_OUTPUT_DIR = os.path.join(os.getcwd(), "data", "m19_output")
 
 def decompose_script_to_scenes(topic: str, script_text: str = "", workspace_id: str = "SSC") -> List[Dict[str, Any]]:
     """Breaks down a topic or script into an actionable 4-scene video storyboard."""
-    brand = "Shah Surveyors & Consultancy" if workspace_id == "SSC" else "Shah Infra Developers"
-    
-    if "dgps" in topic.lower() or "survey" in topic.lower():
-        return [
-            {
-                "scene_number": 1,
-                "title": "Field Setup & Benchmark Connection",
-                "duration": 4.0,
-                "visual_prompt": "Survey engineer leveling high-accuracy GNSS DGPS base station on survey tripod at dawn",
-                "headline": "±5mm Accuracy Real-Time Kinematic",
-                "subtitle": "Connecting directly to Survey of India GTS pillars",
-                "camera_motion": "Pan right, slow zoom-in"
-            },
-            {
-                "scene_number": 2,
-                "title": "Rover Demarcation Along Chainage",
-                "duration": 5.0,
-                "visual_prompt": "Surveyor walking road alignment corridor recording coordinate fixes on digital data collector",
-                "headline": "Rapid 10km Corridor Mapping",
-                "subtitle": "Instant boundary demarcation and boundary stone pegging",
-                "camera_motion": "Tracking shot following surveyor"
-            },
-            {
-                "scene_number": 3,
-                "title": "CAD / GIS Digital Surface Model",
-                "duration": 4.0,
-                "visual_prompt": "Computer workstation displaying 3D contour wireframe mesh and topographical point cloud",
-                "headline": "Millimeter Precision Contour Deliverables",
-                "subtitle": "AutoCAD DWG, Civil 3D, and GIS Shapefiles ready in 24 hours",
-                "camera_motion": "Top-down screen rotation"
-            },
-            {
-                "scene_number": 4,
-                "title": "Executive Call to Action",
-                "duration": 3.0,
-                "visual_prompt": "Clean professional corporate graphic with company emblem and contact details",
-                "headline": f"Partner With {brand}",
-                "subtitle": "Contact: +91 98222 00000 | Central India's Leading Geospatial Firm",
-                "camera_motion": "Static punch-in"
-            }
-        ]
-    else:
-        return [
-            {
-                "scene_number": 1,
-                "title": "Site Mobilization & Earthworks",
-                "duration": 4.0,
-                "visual_prompt": "Heavy hydraulic excavators clearing highway subgrade and foundation trenches",
-                "headline": "Heavy Civil Earthmoving & Compaction",
-                "subtitle": "MoRTH Section 300 engineering compliance",
-                "camera_motion": "Wide panoramic sweep"
-            },
-            {
-                "scene_number": 2,
-                "title": "Embankment Quality Control",
-                "duration": 4.0,
-                "visual_prompt": "Civil quality engineer taking soil core sample for Proctor density testing",
-                "headline": "98% Modified Proctor Density",
-                "subtitle": "Zero foundation settlement guarantee",
-                "camera_motion": "Medium close-up"
-            },
-            {
-                "scene_number": 3,
-                "title": "Asphalt Paving & Road Finishing",
-                "duration": 4.0,
-                "visual_prompt": "Modern sensor paver laying hot mix asphalt smoothly on expressway",
-                "headline": "Flawless Riding Quality & Drainage",
-                "subtitle": "Turnkey road contracting and logistics park development",
-                "camera_motion": "Low angle tracking forward"
-            },
-            {
-                "scene_number": 4,
-                "title": "Commercial Partnership",
-                "duration": 3.0,
-                "visual_prompt": "Completed highway infrastructure bathed in sunset light with corporate branding",
-                "headline": f"Build Better with {brand}",
-                "subtitle": "Contract Inquiries: contact@shahgroup.com",
-                "camera_motion": "Aerial crane pull-up"
-            }
-        ]
+    brand = {"SSC": "Shah Surveyors & Consultancy", "INFRA": "Shah Infra Developers"}.get(workspace_id, workspace_id)
+    lines = [line.strip() for line in script_text.splitlines() if line.strip()]
+    titles = lines[:6] or [topic, "Project overview", "Explore our services", f"Connect with {brand}"]
+    return [{"scene_number": i + 1, "title": title[:100], "duration": 4.0,
+             "visual_prompt": title, "headline": title[:100], "subtitle": "",
+             "camera_motion": "Static"} for i, title in enumerate(titles)]
 
 
 def _clean_text(s: str) -> str:
@@ -140,12 +69,19 @@ def render_script_video(
     os.makedirs(MEDIA_OUTPUT_DIR, exist_ok=True)
     t0 = time.time()
     
-    total_duration = sum(float(sc.get("duration", 4.0)) for sc in scenes)
-    ts = int(time.time())
+    if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", workspace_id):
+        raise ValueError("Invalid workspace identifier")
+    if not scenes or len(scenes) > 20:
+        raise ValueError("Provide 1–20 scenes")
+    durations = [float(sc.get("duration", 4.0)) for sc in scenes]
+    if any(not math.isfinite(d) or d <= 0 or d > 90 for d in durations) or sum(durations) > 90:
+        raise ValueError("Invalid scene duration; maximum reel length is 90 seconds")
+    total_duration = sum(durations)
+    ts = uuid.uuid4().hex
     out_filename = f"ai_video_{workspace_id}_{ts}.mp4"
     out_path = os.path.join(MEDIA_OUTPUT_DIR, out_filename)
 
-    brand = "SHAH SURVEYORS & CONSULTANCY" if workspace_id == "SSC" else "SHAH INFRA DEVELOPERS"
+    brand = {"SSC": "SHAH SURVEYORS & CONSULTANCY", "INFRA": "SHAH INFRA DEVELOPERS"}.get(workspace_id, workspace_id)
     accent_color = "0x1e40af" if workspace_id == "SSC" else "0x0f766e"
     bg_color = "0x020617"
 
@@ -185,7 +121,7 @@ def render_script_video(
     cmd = [
         FFMPEG, "-y",
         "-f", "lavfi", "-i", f"color=c={bg_color}:s=1080x1920:d={total_duration}:r=30",
-        "-f", "lavfi", "-i", f"anoisesrc=d={total_duration}:c=pink:a=0.04",
+        "-f", "lavfi", "-i", f"anullsrc=r=48000:cl=stereo:d={total_duration}",
         "-filter_complex", filter_complex,
         "-map", "[vout]",
         "-map", "[aout]",
@@ -199,7 +135,7 @@ def render_script_video(
     ]
 
     try:
-        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=300)
         if proc.returncode != 0 or not os.path.exists(out_path):
             raise RuntimeError(f"FFmpeg video render failed: {proc.stderr[-300:]}")
     except Exception as e:
@@ -247,6 +183,6 @@ def render_script_video(
         "checksum": checksum,
         "thumbnail_url": thumb_url,
         "download_url": f"/api/media/download/{asset_id}" if asset_id else None,
-        "generation_mode": "script_to_video_rendered",
+        "generation_mode": "text_template_rendered",
         "free_tier": True
     }
