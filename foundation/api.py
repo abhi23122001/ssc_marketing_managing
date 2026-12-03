@@ -3516,6 +3516,53 @@ class Handler(BaseHTTPRequestHandler):
             self._json_ok({"topic": topic, "scenes": scenes})
             return
 
+        if path in ("/api/studio/veo/submit", "/api/studio/veo/status"):
+            if user.get("role") != "Owner":
+                self._json_err("Owner access required", 403)
+                return
+            from foundation.domains import veo_video_gen
+            try:
+                if path.endswith("/submit") and self.command == "POST":
+                    res = veo_video_gen.submit_job(self.store, ws, uid, data.get("prompt", ""), data.get("aspect_ratio", "9:16"), data.get("approve_paid", False))
+                elif path.endswith("/status") and self.command == "GET":
+                    res = veo_video_gen.job_status(self.store, ws, int(qs.get("job_id", ["0"])[0]))
+                else:
+                    self._json_err("method not allowed", 405)
+                    return
+            except PermissionError:
+                self._json_err("Explicit paid generation approval required", 403)
+                return
+            except (ValueError, TypeError):
+                self._json_err("Invalid Veo request", 400)
+                return
+            except LookupError:
+                self._json_err("Video job not found", 404)
+                return
+            except Exception:
+                self._json_err("Veo unavailable or submission unconfirmed; do not retry blindly", 503)
+                return
+            self._json_ok(res)
+            return
+
+        if path == "/api/studio/ai-video/plan-media":
+            if self.command != "POST":
+                self._json_err("method not allowed", 405)
+                return
+            if user.get("role") not in ("Owner", "Manager"):
+                self._json_err("forbidden", 403)
+                return
+            from foundation.domains import ai_video_gen
+            try:
+                res = ai_video_gen.plan_media_reel(self.store, ws, data.get("asset_ids", []), data.get("brief", ""), int(data.get("target_seconds", 30)))
+            except (ValueError, TypeError):
+                self._json_err("Invalid reel planning request", 400)
+                return
+            except Exception:
+                self._json_err("Live AI reel planning unavailable", 503)
+                return
+            self._json_ok(res)
+            return
+
         if path == "/api/studio/ai-video/render-media":
             if self.command != "POST":
                 self._json_err("method not allowed", 405)
