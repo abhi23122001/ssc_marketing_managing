@@ -187,7 +187,7 @@ def render_script_video(
         "free_tier": True
     }
 
-def render_media_reel(store: Store, workspace_id: str, clips: List[Dict[str, Any]], audio_asset_id: Optional[int] = None, voice_asset_id: Optional[int] = None) -> Dict[str, Any]:
+def render_media_reel(store: Store, workspace_id: str, clips: List[Dict[str, Any]], audio_asset_id: Optional[int] = None, voice_asset_id: Optional[int] = None, subtitle_srt: str = "") -> Dict[str, Any]:
     """Render ordered, trimmed workspace media assets into a vertical MP4."""
     from pathlib import Path
     import tempfile
@@ -221,6 +221,11 @@ def render_media_reel(store: Store, workspace_id: str, clips: List[Dict[str, Any
         inputs.append((source, row[1], start, duration))
     if total > 90:
         raise ValueError("Maximum reel duration is 90 seconds")
+    if not isinstance(subtitle_srt, str) or len(subtitle_srt) > 24000:
+        raise ValueError("Subtitle text too large")
+    if subtitle_srt.strip():
+        from .local_voice import validate_srt
+        subtitle_srt = validate_srt(subtitle_srt, total)
     # Optional per-clip captions, authored by the user or an upstream AI planner.
     captions = [str(clip.get("caption", "")).strip()[:300] for clip in clips]
     audio_source = None
@@ -271,6 +276,13 @@ def render_media_reel(store: Store, workspace_id: str, clips: List[Dict[str, Any
                 run(["-f", "concat", "-safe", "1", "-i", str(manifest), "-stream_loop", "-1", "-i", str(audio_source), "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-af", "volume=0.7", "-shortest", "-movflags", "+faststart", str(target)])
             else:
                 run(["-f", "concat", "-safe", "1", "-i", str(manifest), "-c", "copy", "-movflags", "+faststart", str(target)])
+        if subtitle_srt.strip():
+            with tempfile.TemporaryDirectory(dir=output) as subdir:
+                subdir = Path(subdir)
+                (subdir / "captions.srt").write_text(subtitle_srt, encoding="utf-8")
+                subtitled = subdir / "subtitled.mp4"
+                run(["-i",str(target),"-vf","subtitles=captions.srt:force_style='FontName=Noto Sans Devanagari,FontSize=18,Outline=2,MarginV=35'","-c:v","libx264","-preset","fast","-c:a","copy","-movflags","+faststart",str(subtitled)],cwd=subdir)
+                subtitled.replace(target)
         if not target.is_file() or not target.stat().st_size:
             raise RuntimeError("Empty reel output")
         digest = hashlib.sha256()
