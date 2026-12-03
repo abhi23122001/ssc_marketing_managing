@@ -187,7 +187,7 @@ def render_script_video(
         "free_tier": True
     }
 
-def render_media_reel(store: Store, workspace_id: str, clips: List[Dict[str, Any]], audio_asset_id: Optional[int] = None, voice_asset_id: Optional[int] = None, subtitle_srt: str = "") -> Dict[str, Any]:
+def render_media_reel(store: Store, workspace_id: str, clips: List[Dict[str, Any]], audio_asset_id: Optional[int] = None, voice_asset_id: Optional[int] = None, subtitle_srt: str = "", logo_asset_id: Optional[int] = None) -> Dict[str, Any]:
     """Render ordered, trimmed workspace media assets into a vertical MP4."""
     from pathlib import Path
     import tempfile
@@ -226,6 +226,14 @@ def render_media_reel(store: Store, workspace_id: str, clips: List[Dict[str, Any
     if subtitle_srt.strip():
         from .local_voice import validate_srt
         subtitle_srt = validate_srt(subtitle_srt, total)
+    logo_source = None
+    if logo_asset_id is not None:
+        row = store.conn.execute("SELECT filename,file_type FROM social_media_assets WHERE id=? AND workspace_id=?", (int(logo_asset_id),workspace_id)).fetchone()
+        if not row or row[1] != "image":
+            raise ValueError("Logo must be an image in this workspace")
+        logo_source = (root / row[0]).resolve()
+        if not logo_source.is_relative_to(data_root) or not logo_source.is_file() or logo_source.suffix.lower() not in (".png",".jpg",".jpeg") or logo_source.stat().st_size > 8000000:
+            raise ValueError("Logo must be a PNG or JPEG up to 8 MB")
     # Optional per-clip captions, authored by the user or an upstream AI planner.
     captions = [str(clip.get("caption", "")).strip()[:300] for clip in clips]
     audio_source = None
@@ -283,6 +291,11 @@ def render_media_reel(store: Store, workspace_id: str, clips: List[Dict[str, Any
                 subtitled = subdir / "subtitled.mp4"
                 run(["-i",str(target),"-vf","subtitles=captions.srt:force_style='FontName=Noto Sans Devanagari,FontSize=18,Outline=2,MarginV=35'","-c:v","libx264","-preset","fast","-c:a","copy","-movflags","+faststart",str(subtitled)],cwd=subdir)
                 subtitled.replace(target)
+        if logo_source:
+            with tempfile.TemporaryDirectory(dir=output) as logodir:
+                branded = Path(logodir) / "branded.mp4"
+                run(["-i",str(target),"-i",str(logo_source),"-filter_complex","[1:v]scale=180:180:force_original_aspect_ratio=decrease,format=rgba[logo];[0:v][logo]overlay=W-w-40:40:eof_action=repeat[v]","-map","[v]","-map","0:a?","-c:v","libx264","-preset","fast","-c:a","copy","-movflags","+faststart",str(branded)])
+                branded.replace(target)
         if not target.is_file() or not target.stat().st_size:
             raise RuntimeError("Empty reel output")
         digest = hashlib.sha256()
