@@ -186,3 +186,72 @@ def render_script_video(
         "generation_mode": "text_template_rendered",
         "free_tier": True
     }
+
+def render_media_reel(store: Store, workspace_id: str, clips: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """Render ordered, trimmed workspace media assets into a vertical MP4."""
+    from pathlib import Path
+    import tempfile
+    if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", workspace_id):
+        raise ValueError("Invalid workspace")
+    if not isinstance(clips, list) or not 1 <= len(clips) <= 20:
+        raise ValueError("Select 1–20 media clips")
+    root = Path(project_root()).resolve()
+    data_root = (root / "data").resolve()
+    output = data_root / "m19_output"
+    output.mkdir(parents=True, exist_ok=True)
+    inputs = []
+    total = 0.0
+    for clip in clips:
+        aid = int(clip["asset_id"])
+        start = float(clip.get("start", 0))
+        duration = float(clip.get("duration", 4))
+        if not math.isfinite(start) or not math.isfinite(duration) or start < 0 or not 0.25 <= duration <= 90:
+            raise ValueError("Invalid clip timing")
+        row = store.conn.execute(
+            "SELECT filename, file_type FROM social_media_assets WHERE id=? AND workspace_id=?",
+            (aid, workspace_id)).fetchone()
+        if not row or row[1] not in ("image", "video"):
+            raise ValueError("Media asset unavailable in this workspace")
+        source = (root / row[0]).resolve()
+        if not source.is_relative_to(data_root) or not source.is_file():
+            raise ValueError("Media file unavailable")
+        if row[1] == "image" and start != 0:
+            raise ValueError("Image start must be zero")
+        total += duration
+        inputs.append((source, row[1], start, duration))
+    if total > 90:
+        raise ValueError("Maximum reel duration is 90 seconds")
+    def run(args):
+        result = subprocess.run([FFMPEG, "-nostdin", "-y", *args], capture_output=True, timeout=300)
+        if result.returncode:
+            raise RuntimeError("FFmpeg could not render the selected media")
+    name = f"reel_{workspace_id}_{uuid.uuid4().hex}.mp4"
+    target = output / name
+    try:
+        with tempfile.TemporaryDirectory(dir=output) as temp:
+            temp = Path(temp)
+            for i, (source, kind, start, duration) in enumerate(inputs):
+                args = ["-loop", "1"] if kind == "image" else ["-ss", str(start)]
+                run([*args, "-i", str(source), "-t", str(duration), "-an",
+                     "-vf", "scale=1080:1920:force_original_aspect_ratio=decrease,pad=1080:1920:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30,tpad=stop_mode=clone:stop_duration=90",
+                     "-c:v", "libx264", "-preset", "fast", "-pix_fmt", "yuv420p",
+                     str(temp / f"clip{i}.mp4")])
+            manifest = temp / "concat.txt"
+            manifest.write_text("".join(f"file 'clip{i}.mp4'\n" for i in range(len(inputs))), encoding="utf-8")
+            run(["-f", "concat", "-safe", "1", "-i", str(manifest), "-c", "copy", "-movflags", "+faststart", str(target)])
+        if not target.is_file() or not target.stat().st_size:
+            raise RuntimeError("Empty reel output")
+        digest = hashlib.sha256()
+        with target.open("rb") as stream:
+            for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+                digest.update(chunk)
+        cur = store.conn.execute(
+            "INSERT INTO social_media_assets (workspace_id, filename, file_type, content_type, duration_seconds, resolution, frame_rate, has_audio, checksum, status, thumb_url) VALUES (?, ?, 'video', 'video/mp4', ?, '1080x1920', '30', 0, ?, 'ready', '')",
+            (workspace_id, target.relative_to(root).as_posix(), total, digest.hexdigest()[:16]))
+        store.conn.commit()
+    except Exception:
+        target.unlink(missing_ok=True)
+        raise
+    return {"ok": True, "asset_id": cur.lastrowid, "filename": name,
+            "duration_seconds": total, "generation_mode": "media_sequence_rendered",
+            "download_url": f"/api/media/download/{cur.lastrowid}"}
