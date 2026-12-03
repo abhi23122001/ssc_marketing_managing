@@ -2439,6 +2439,12 @@
           <p id="veo-status" role="status"></p>
         </div>
         <div class="card">
+          <h4>Gemini visual footage analysis</h4>
+          <input type="number" min="1" id="footage-asset" placeholder="Video asset ID">
+          <textarea id="footage-brief" rows="3" placeholder="What shots should AI look for?"></textarea>
+          <label><input type="checkbox" id="footage-paid"> Authorize sending sampled frames to Gemini; charges may apply.</label>
+          <button class="btn" id="footage-analyze">Analyze footage</button>
+          <pre id="footage-result" style="white-space:pre-wrap" role="status"></pre>
           <h4>Hermes reel planner (metadata only)</h4>
           <input id="reel-plan-assets" placeholder="Media asset IDs, comma separated">
           <textarea id="reel-plan-brief" rows="3" placeholder="Describe the reel"></textarea>
@@ -7258,6 +7264,20 @@ async function renderAiVideoStudio(){
       if(!j.asset_id) throw new Error("Import not confirmed.");
       status.textContent="Imported media asset #"+j.asset_id+". Use this ID in the reel editor.";
     }catch(e){status.textContent=e.message||"Import failed";}
+    finally{b.disabled=false;}
+  };
+  $("#footage-analyze").onclick=async()=>{
+    const b=$("#footage-analyze"), out=$("#footage-result"), ws=state.ws, id=Number($("#footage-asset").value);
+    if(!Number.isInteger(id)||id<1||!$("#footage-paid").checked){out.textContent="Enter a video asset ID and authorize analysis.";return;}
+    b.disabled=true;
+    $("#footage-paid").checked=false;
+    out.textContent="Analyzing sampled frames...";
+    try{
+      const j=await api("/api/studio/ai-video/analyze",{method:"POST",body:{asset_id:id,brief:$("#footage-brief").value,approve_paid:true,workspace_id:ws}});
+      if(state.ws!==ws){out.textContent="Workspace changed.";return;}
+      if(!j.analysis) throw new Error("No analysis returned.");
+      out.textContent=JSON.stringify(j.analysis,null,2);
+    }catch(e){out.textContent=e.message||"Analysis unavailable";}
     finally{b.disabled=false;}
   };
   $("#reel-plan-submit").onclick=async()=>{
