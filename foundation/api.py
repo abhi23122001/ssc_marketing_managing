@@ -431,21 +431,25 @@ class Handler(BaseHTTPRequestHandler):
                         return
                     fname = asset["filename"]
                     from foundation.config import project_root
-                    p = Path(project_root()) / fname if not os.path.isabs(fname) else Path(fname)
-                    if not p.exists():
-                        p = Path(os.getcwd()) / "data" / "m19_output" / os.path.basename(fname)
-                    if not p.exists():
-                        self._json_err("media file not found on disk", 404)
+                    import mimetypes
+                    import shutil
+                    root = Path(project_root()).resolve()
+                    p = (root / fname).resolve()
+                    if not p.is_relative_to((root / "data").resolve()) or not p.is_file():
+                        self._json_err("media file unavailable", 404)
                         return
-                    with open(p, "rb") as mf:
-                        b = mf.read()
-                    ctype = "video/mp4" if p.name.endswith(".mp4") else ("image/png" if p.name.endswith(".png") else "application/octet-stream")
-                    self.send_response(200)
-                    self.send_header("Content-Type", ctype)
-                    self.send_header("Content-Length", str(len(b)))
-                    self.send_header("Content-Disposition", f'inline; filename="{p.name}"')
-                    self.end_headers()
-                    self.wfile.write(b)
+                    ctype = mimetypes.guess_type(p.name)[0] or "application/octet-stream"
+                    if ctype not in ("video/mp4", "image/png", "image/jpeg", "audio/wav", "audio/x-wav", "audio/mpeg"):
+                        ctype = "application/octet-stream"
+                    with p.open("rb") as mf:
+                        self.send_response(200)
+                        self.send_header("Content-Type", ctype)
+                        self.send_header("Content-Length", str(os.fstat(mf.fileno()).st_size))
+                        self.send_header("Content-Disposition", "attachment")
+                        self.send_header("Cache-Control", "private, no-store")
+                        self.send_header("X-Content-Type-Options", "nosniff")
+                        self.end_headers()
+                        shutil.copyfileobj(mf, self.wfile, length=65536)
                     return
                 self._json_err("invalid media download request", 400)
                 return
