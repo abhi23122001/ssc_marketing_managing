@@ -13,6 +13,7 @@ required architecture:
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 
 DEFAULT_CONFIG = {
@@ -178,6 +179,9 @@ def load_config() -> dict:
         except (ValueError, OSError):
             user = {}
         _deep_merge(cfg, user)
+    if os.environ.get("APP_ENV", "").lower() == "production":
+        cfg["seed_demo_users"] = False
+        cfg["demo_users"] = []
     return cfg
 
 
