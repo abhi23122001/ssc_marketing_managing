@@ -3616,7 +3616,7 @@ class Handler(BaseHTTPRequestHandler):
             from foundation.domains import cloud_jobs
             try:
                 if path.endswith("/queue"):
-                    res = cloud_jobs.enqueue(self.store, ws, uid, data.get("clips", []), data.get("audio_asset_id"))
+                    res = cloud_jobs.enqueue(self.store, ws, uid, data.get("clips", []), data.get("audio_asset_id"), data.get("voice_asset_id"))
                 else:
                     res = cloud_jobs.status(self.store, ws, int(data.get("job_id", 0)))
                 self._json_ok(res)
