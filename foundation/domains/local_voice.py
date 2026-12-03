@@ -70,3 +70,39 @@ def to_srt(segments):
         text=re.sub(r"[\r\n]+"," ",str(seg["text"])).strip()
         blocks.append(f"{i}\n{stamp(seg['start'])} --> {stamp(seg['end'])}\n{text}\n")
     return "\n".join(blocks)
+
+
+def generate_voice_asset(store, workspace_id, text, voice_id=None, rate=165):
+    import uuid, wave, hashlib
+    from ..config import project_root
+    root=project_root().resolve()
+    folder=root/"data"/"m19_output"
+    folder.mkdir(parents=True,exist_ok=True)
+    target=folder/("voice_"+uuid.uuid4().hex+".wav")
+    try:
+        synthesize_voice(text,target,voice_id,rate)
+        with wave.open(str(target),"rb") as wav:
+            duration=wav.getnframes()/wav.getframerate()
+        digest=hashlib.sha256(target.read_bytes()).hexdigest()[:16]
+        cur=store.conn.execute("INSERT INTO social_media_assets (workspace_id,filename,file_type,content_type,duration_seconds,resolution,frame_rate,has_audio,checksum,status,thumb_url) VALUES (?,?,'audio','audio/wav',?,'','',1,?,'ready','')",(workspace_id,target.relative_to(root).as_posix(),duration,digest))
+        store.conn.commit()
+        return {"ok":True,"asset_id":cur.lastrowid,"duration_seconds":duration}
+    except Exception:
+        target.unlink(missing_ok=True)
+        raise
+
+def transcribe_asset(store,workspace_id,asset_id,language=None):
+    import os
+    from ..config import project_root
+    root=project_root().resolve()
+    row=store.conn.execute("SELECT filename,file_type,duration_seconds FROM social_media_assets WHERE id=? AND workspace_id=?",(int(asset_id),workspace_id)).fetchone()
+    if not row or row[1] not in ("audio","video") or not 0<float(row[2] or 0)<=600:
+        raise ValueError("Select an audio or video asset up to ten minutes")
+    source=(root/row[0]).resolve()
+    if not source.is_relative_to(root/"data") or not source.is_file():
+        raise ValueError("Asset unavailable")
+    model=os.getenv("SHAH_WHISPER_MODEL_DIR")
+    if not model:
+        raise RuntimeError("Server Whisper model not configured")
+    result=transcribe_local(source,model,language)
+    return {"ok":True,**result,"srt":to_srt(result["segments"])}
