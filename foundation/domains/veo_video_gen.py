@@ -17,7 +17,7 @@ def _request(path, payload=None):
     with urllib.request.urlopen(req, timeout=45) as response:
         return json.loads(response.read(2 * 1024 * 1024))
 
-def start_video(prompt, aspect_ratio="9:16", *, approve_paid=False):
+def start_video(prompt, aspect_ratio="9:16", *, approve_paid=False, image=None):
     """Submit exactly one explicitly authorized generation; never auto-retry."""
     if approve_paid is not True:
         raise PermissionError("Explicit paid generation approval required")
@@ -28,8 +28,11 @@ def start_video(prompt, aspect_ratio="9:16", *, approve_paid=False):
     model = os.environ.get("SHAH_VEO_MODEL", "")
     if not re.fullmatch(r"veo-3[a-zA-Z0-9.\-]*", model):
         raise RuntimeError("Configure an available Veo 3 model")
+    instance = {"prompt": prompt.strip()}
+    if image is not None:
+        instance["image"] = image
     result = _request("models/" + model + ":predictLongRunning", {
-        "instances": [{"prompt": prompt.strip()}],
+        "instances": [instance],
         "parameters": {"aspectRatio": aspect_ratio, "sampleCount": 1}
     })
     name = result.get("name", "")
@@ -62,9 +65,10 @@ def ensure_jobs(store):
     )""")
     store.conn.commit()
 
-def submit_job(store, workspace_id, actor_id, prompt, aspect_ratio, approve_paid):
+def submit_job(store, workspace_id, actor_id, prompt, aspect_ratio, approve_paid, image_asset_id=None):
     if approve_paid is not True:
         raise PermissionError("Explicit paid generation approval required")
+    image = load_reference_image(store, workspace_id, image_asset_id) if image_asset_id is not None else None
     ensure_jobs(store)
     cur = store.conn.execute(
         "INSERT INTO studio_veo_jobs(workspace_id,actor_id,prompt,aspect_ratio) VALUES(?,?,?,?)",
@@ -72,7 +76,7 @@ def submit_job(store, workspace_id, actor_id, prompt, aspect_ratio, approve_paid
     job_id = cur.lastrowid
     store.conn.commit()
     try:
-        result = start_video(prompt, aspect_ratio, approve_paid=True)
+        result = start_video(prompt, aspect_ratio, approve_paid=True, image=image)
     except Exception:
         # A transport failure may occur after provider acceptance; do not retry automatically.
         store.conn.execute("UPDATE studio_veo_jobs SET status='submission_unconfirmed' WHERE id=?", (job_id,))
@@ -166,3 +170,26 @@ def import_job_video(store, workspace_id, job_id):
             raise
     finally:
         temp.unlink(missing_ok=True)
+
+
+def load_reference_image(store, workspace_id, asset_id):
+    import base64
+    from pathlib import Path
+    row = store.conn.execute("SELECT filename FROM social_media_assets WHERE id=? AND workspace_id=? AND file_type='image'", (int(asset_id),workspace_id)).fetchone()
+    if not row:
+        raise LookupError("Reference image not found")
+    root = Path(__file__).resolve().parents[2]
+    path = (root / row[0]).resolve()
+    if not path.is_relative_to(root / "data") or not path.is_file():
+        raise ValueError("Invalid reference image path")
+    with path.open("rb") as stream:
+        raw = stream.read(8*1024*1024+1)
+    if len(raw)>8*1024*1024:
+        raise ValueError("Reference image exceeds 8 MB")
+    if raw.startswith(b"\x89PNG\r\n\x1a\n"):
+        mime = "image/png"
+    elif raw.startswith(b"\xff\xd8\xff"):
+        mime = "image/jpeg"
+    else:
+        raise ValueError("Reference image must be PNG or JPEG")
+    return {"bytesBase64Encoded":base64.b64encode(raw).decode("ascii"),"mimeType":mime}
