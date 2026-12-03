@@ -2472,8 +2472,9 @@
             <label for="subtitle-text">Editable SRT subtitles</label><textarea id="subtitle-text" rows="8"></textarea>
             <button id="subtitle-download" class="btn btn-secondary">Download SRT</button>
           </div>
-          <label for="new-reel-audio">Optional licensed music or voice-over asset ID</label>
+          <label for="new-reel-audio">Optional licensed background music asset ID</label>
           <input id="new-reel-audio" type="number" min="1">
+          <label for="new-reel-voice">Optional narration asset ID (not looped)</label><input id="new-reel-voice" type="number" min="1">
           <button id="new-reel-render" class="btn btn-primary">Queue vertical MP4</button>
           <label for="new-reel-job">Render job ID</label><input id="new-reel-job" type="number" min="1"><button id="new-reel-check" class="btn btn-secondary">Check job status</button>
           <p id="new-reel-status" role="status"></p>
@@ -7334,9 +7335,9 @@ async function renderAiVideoStudio(){
       const j=await api("/api/studio/voice/generate",{method:"POST",body:{workspace_id:ws,text:$("#voice-text").value,voice_id:$("#voice-select").value||null,rate:Number($("#voice-rate").value)}});
       if(state.ws!==ws)return;
       if(!j.asset_id)throw new Error("No audio asset returned");
-      $("#new-reel-audio").value=j.asset_id;
+      $("#new-reel-voice").value=j.asset_id;
       $("#subtitle-asset").value=j.asset_id;
-      out.textContent="Narration saved as asset #"+j.asset_id+"; selected as reel audio.";
+      out.textContent="Narration saved as asset #"+j.asset_id+"; selected as narration.";
       renderMediaAssets();
     }catch(e){out.textContent=e.message||"Narration failed";}
     finally{btn.disabled=false;}
@@ -7390,7 +7391,7 @@ async function renderAiVideoStudio(){
       });
       const audio = $("#new-reel-audio").value;
       const ws=state.ws;
-      const j = await api("/api/studio/ai-video/queue",{method:"POST",body:{clips,audio_asset_id:audio?Number(audio):null,workspace_id:ws}});
+      const j = await api("/api/studio/ai-video/queue",{method:"POST",body:{clips,audio_asset_id:audio?Number(audio):null,voice_asset_id:$("#new-reel-voice").value?Number($("#new-reel-voice").value):null,workspace_id:ws}});
       if(!j.job_id) throw new Error("Job submission not confirmed.");
       if(state.ws!==ws)return;
       $("#new-reel-job").value=j.job_id;
