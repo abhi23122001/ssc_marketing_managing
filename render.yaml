@@ -56,3 +56,6 @@ services:
         sync: false
       - key: SHAH_BOOTSTRAP_OWNER_PASSWORD
         sync: false
+
+      - key: SHAH_DAILY_BACKUP_ENABLED
+        value: "1"
