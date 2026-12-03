@@ -3,12 +3,11 @@
 services:
   - type: web
     name: shah-group-ai-os
-    runtime: python
+    runtime: docker
     region: singapore # Closest low-latency region to Central India / Mumbai
     plan: standard # Or starter/individual with persistent disk
-    branch: main
-    buildCommand: "pip install -r requirements.txt"
-    startCommand: "python foundation/api.py"
+    branch: gemini-creative-studio
+    dockerfilePath: ./Dockerfile
     healthCheckPath: /health
     autoDeploy: false # Owner approval required before any production deploy
     disk:
@@ -16,8 +15,10 @@ services:
       mountPath: /app/data
       sizeGB: 10
     envVars:
+      - key: APP_ENV
+        value: production
       - key: PORT
-        value: 8899
+        value: 8080
       - key: HOST
         value: 0.0.0.0
       - key: RENDER
@@ -36,3 +37,17 @@ services:
         sync: false # Filled by Owner in Render Dashboard
       - key: META_APP_SECRET
         sync: false # Filled by Owner in Render Dashboard
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: SHAH_GEMINI_IMAGE_ENABLED
+        value: "0"
+      - key: SHAH_GEMINI_IMAGE_MODEL
+        sync: false
+      - key: SHAH_VEO_ENABLED
+        value: "0"
+      - key: SHAH_VEO_MODEL
+        sync: false
+      - key: SHAH_GEMINI_ANALYSIS_ENABLED
+        value: "0"
+      - key: SHAH_GEMINI_ANALYSIS_MODEL
+        sync: false
