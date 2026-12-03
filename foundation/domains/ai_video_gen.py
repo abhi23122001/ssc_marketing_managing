@@ -187,7 +187,7 @@ def render_script_video(
         "free_tier": True
     }
 
-def render_media_reel(store: Store, workspace_id: str, clips: List[Dict[str, Any]]) -> Dict[str, Any]:
+def render_media_reel(store: Store, workspace_id: str, clips: List[Dict[str, Any]], audio_asset_id: Optional[int] = None) -> Dict[str, Any]:
     """Render ordered, trimmed workspace media assets into a vertical MP4."""
     from pathlib import Path
     import tempfile
@@ -221,6 +221,14 @@ def render_media_reel(store: Store, workspace_id: str, clips: List[Dict[str, Any
         inputs.append((source, row[1], start, duration))
     if total > 90:
         raise ValueError("Maximum reel duration is 90 seconds")
+    audio_source = None
+    if audio_asset_id is not None:
+        row = store.conn.execute("SELECT filename, file_type FROM social_media_assets WHERE id=? AND workspace_id=?", (int(audio_asset_id), workspace_id)).fetchone()
+        if not row or row[1] != "audio":
+            raise ValueError("Audio asset unavailable in this workspace")
+        audio_source = (root / row[0]).resolve()
+        if not audio_source.is_relative_to(data_root) or not audio_source.is_file():
+            raise ValueError("Audio file unavailable")
     def run(args):
         result = subprocess.run([FFMPEG, "-nostdin", "-y", *args], capture_output=True, timeout=300)
         if result.returncode:
@@ -238,7 +246,10 @@ def render_media_reel(store: Store, workspace_id: str, clips: List[Dict[str, Any
                      str(temp / f"clip{i}.mp4")])
             manifest = temp / "concat.txt"
             manifest.write_text("".join(f"file 'clip{i}.mp4'\n" for i in range(len(inputs))), encoding="utf-8")
-            run(["-f", "concat", "-safe", "1", "-i", str(manifest), "-c", "copy", "-movflags", "+faststart", str(target)])
+            if audio_source:
+                run(["-f", "concat", "-safe", "1", "-i", str(manifest), "-stream_loop", "-1", "-i", str(audio_source), "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-af", "volume=0.7", "-shortest", "-movflags", "+faststart", str(target)])
+            else:
+                run(["-f", "concat", "-safe", "1", "-i", str(manifest), "-c", "copy", "-movflags", "+faststart", str(target)])
         if not target.is_file() or not target.stat().st_size:
             raise RuntimeError("Empty reel output")
         digest = hashlib.sha256()
@@ -246,8 +257,8 @@ def render_media_reel(store: Store, workspace_id: str, clips: List[Dict[str, Any
             for chunk in iter(lambda: stream.read(1024 * 1024), b""):
                 digest.update(chunk)
         cur = store.conn.execute(
-            "INSERT INTO social_media_assets (workspace_id, filename, file_type, content_type, duration_seconds, resolution, frame_rate, has_audio, checksum, status, thumb_url) VALUES (?, ?, 'video', 'video/mp4', ?, '1080x1920', '30', 0, ?, 'ready', '')",
-            (workspace_id, target.relative_to(root).as_posix(), total, digest.hexdigest()[:16]))
+            "INSERT INTO social_media_assets (workspace_id, filename, file_type, content_type, duration_seconds, resolution, frame_rate, has_audio, checksum, status, thumb_url) VALUES (?, ?, 'video', 'video/mp4', ?, '1080x1920', '30', ?, ?, 'ready', '')",
+            (workspace_id, target.relative_to(root).as_posix(), total, int(audio_source is not None), digest.hexdigest()[:16]))
         store.conn.commit()
     except Exception:
         target.unlink(missing_ok=True)
