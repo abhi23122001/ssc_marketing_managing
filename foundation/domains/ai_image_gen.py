@@ -1,20 +1,5 @@
 # -*- coding: utf-8 -*-
-"""SHAH GROUP AI OS — AI Image Generation Module.
-
-Zero Paid Software / Service Dependency Architecture:
-  1. Primary Free Provider: Pollinations.ai free text-to-image API
-     (https://image.pollinations.ai/prompt/...)
-     - Zero API key required, zero billing, zero cost.
-     - Direct high-resolution output (1:1, 9:16, 16:9).
-  2. Local Offline Fallback: High-contrast branded vector/SVG & Canvas renderer
-     - Guaranteed zero-failure offline generation.
-  3. Prompt Engineering & Enhancer:
-     - Automatically infuses domain knowledge: DGPS RTK, Total Station, Aerial LiDAR,
-       Civil Infrastructure, Highway Cross-Sections, Survey of India GTS Benchmarks.
-  4. Media Library Integration:
-     - Automatically saves generated PNG to `data/m19_output/`
-     - Inserts record into `social_media_assets` with checksum and metadata.
-"""
+"""SHAH GROUP AI OS — opt-in Gemini image generation and media library integration."""
 from __future__ import annotations
 
 import base64
@@ -26,6 +11,9 @@ import re
 import time
 import urllib.parse
 import urllib.request
+import urllib.error
+import uuid
+from xml.sax.saxutils import escape
 from datetime import datetime, timezone, timedelta
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -60,6 +48,7 @@ STYLE_PRESETS = {
 
 ASPECT_RATIOS = {
     "1:1": (1080, 1080),
+    "4:5": (1080, 1350),
     "9:16": (1080, 1920),
     "16:9": (1920, 1080)
 }
@@ -80,7 +69,7 @@ def generate_offline_svg_image(prompt: str, style_key: str, width: int, height: 
     bg_gradient_start = "#0b1120"
     bg_gradient_end = "#1e293b"
     accent = "#38bdf8" if workspace_id == "SSC" else "#14b8a6"
-    title_text = prompt[:45] + ("..." if len(prompt) > 45 else "")
+    title_text = escape(prompt[:45] + ("..." if len(prompt) > 45 else ""))
     brand = "SHAH SURVEYORS & CONSULTANCY" if workspace_id == "SSC" else "SHAH INFRA DEVELOPERS"
 
     svg = f"""<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="0 0 {width} {height}">
@@ -132,10 +121,7 @@ def generate_ai_image(
     style_key: str = "surveying_dgps",
     save_to_library: bool = True
 ) -> Dict[str, Any]:
-    """Generates an AI image using free Pollinations API with zero paid fallbacks.
-    
-    If network is unavailable or rate limited, gracefully falls back to local high-res SVG.
-    """
+    """Generate a real Gemini image; return an explicit error on failure."""
     os.makedirs(MEDIA_OUTPUT_DIR, exist_ok=True)
     t0 = time.time()
     
@@ -151,33 +137,53 @@ def generate_ai_image(
     image_bytes: Optional[bytes] = None
     is_fallback = False
 
-    # 1. Attempt Pollinations.ai free text-to-image API
+    # Gemini is opt-in: configuring a key alone does not authorize billing.
+    if os.environ.get("SHAH_GEMINI_IMAGE_ENABLED") != "1":
+        return {"ok": False, "error": "Gemini image generation is disabled. Configure the API key, model and explicit billing opt-in."}
+    key = os.environ.get("GEMINI_API_KEY", "").strip()
+    model = os.environ.get("SHAH_GEMINI_IMAGE_MODEL", "").strip()
+    if not key or not re.fullmatch(r"[A-Za-z0-9._-]+", model):
+        return {"ok": False, "error": "Configure GEMINI_API_KEY and a supported SHAH_GEMINI_IMAGE_MODEL."}
+    if aspect_ratio not in ASPECT_RATIOS or not prompt.strip():
+        return {"ok": False, "error": "A prompt and supported aspect ratio are required."}
+    if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", workspace_id):
+        return {"ok": False, "error": "Invalid workspace identifier."}
+    provider_used = "gemini"
     try:
-        encoded_prompt = urllib.parse.quote(enhanced)
-        url = f"https://image.pollinations.ai/prompt/{encoded_prompt}?width={width}&height={height}&seed={seed}&nologo=true"
+        payload = {"contents": [{"parts": [{"text": enhanced}]}],
+                   "generationConfig": {"responseModalities": ["TEXT", "IMAGE"],
+                                        "imageConfig": {"aspectRatio": aspect_ratio}}}
         req = urllib.request.Request(
-            url,
-            headers={
-                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) SHAH-AI-OS/2.0"
-            }
-        )
-        with urllib.request.urlopen(req, timeout=20) as resp:
-            if resp.status == 200:
-                data = resp.read()
-                # Verify that response is valid image data (PNG or JPEG header)
-                if len(data) > 1000 and (data.startswith(b"\x89PNG") or data.startswith(b"\xff\xd8")):
-                    image_bytes = data
-    except Exception as e:
-        provider_used = "local_vector_canvas"
-        is_fallback = True
-
-    # 2. Local fallback if external call fails or offline
-    if not image_bytes:
-        filename = f"ai_img_{workspace_id}_{seed}_{ts}.svg"
-        out_path = os.path.join(MEDIA_OUTPUT_DIR, filename)
-        image_bytes = generate_offline_svg_image(prompt, style_key, width, height, workspace_id)
-        provider_used = "local_vector_canvas"
-        is_fallback = True
+            f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
+            data=json.dumps(payload).encode("utf-8"),
+            headers={"Content-Type": "application/json", "x-goog-api-key": key},
+            method="POST")
+        with urllib.request.urlopen(req, timeout=120) as resp:
+            raw = resp.read(32 * 1024 * 1024 + 1)
+        if len(raw) > 32 * 1024 * 1024:
+            raise ValueError("Response too large")
+        result = json.loads(raw)
+        for candidate in result.get("candidates", []):
+            for part in candidate.get("content", {}).get("parts", []):
+                inline = part.get("inlineData", {})
+                if inline.get("mimeType") in ("image/png", "image/jpeg"):
+                    data = base64.b64decode(inline["data"], validate=True)
+                    if data.startswith(b"\x89PNG\r\n\x1a\n"):
+                        image_bytes, ext = data, "png"
+                    elif data.startswith(b"\xff\xd8"):
+                        image_bytes, ext = data, "jpg"
+                    if image_bytes:
+                        break
+            if image_bytes:
+                break
+        if not image_bytes:
+            return {"ok": False, "error": "Gemini returned no supported image."}
+    except urllib.error.HTTPError as exc:
+        return {"ok": False, "error": f"Gemini request failed (HTTP {exc.code}). Check model access, quota and billing."}
+    except (OSError, ValueError, KeyError, TypeError):
+        return {"ok": False, "error": "Gemini request failed or returned invalid image data."}
+    filename = f"ai_img_{workspace_id}_{uuid.uuid4().hex}.{ext}"
+    out_path = os.path.join(MEDIA_OUTPUT_DIR, filename)
 
     # Write file to disk
     with open(out_path, "wb") as f:
@@ -185,7 +191,7 @@ def generate_ai_image(
 
     latency_ms = int((time.time() - t0) * 1000)
     b64_str = base64.b64encode(image_bytes).decode("ascii")
-    mime = "image/svg+xml" if filename.endswith(".svg") else "image/png"
+    mime = "image/jpeg" if filename.endswith(".jpg") else "image/png"
     thumb_url = f"data:{mime};base64,{b64_str}"
 
     asset_id = None
@@ -225,6 +231,8 @@ def get_image_generation_styles() -> Dict[str, Any]:
     return {
         "styles": STYLE_PRESETS,
         "aspect_ratios": list(ASPECT_RATIOS.keys()),
-        "free_tier": True,
-        "zero_paid_billing_enforced": True
+        "free_tier": False,
+        "zero_paid_billing_enforced": False,
+        "provider": "gemini",
+        "enabled": os.environ.get("SHAH_GEMINI_IMAGE_ENABLED") == "1"
     }
