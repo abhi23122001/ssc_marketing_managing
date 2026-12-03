@@ -3609,6 +3609,24 @@ class Handler(BaseHTTPRequestHandler):
                 self._json_err("Server speech engine unavailable or processing failed", 503)
             return
 
+        if path in ("/api/studio/reel-brand/get", "/api/studio/reel-brand/save"):
+            if self.command != "POST" or user.get("role") not in ("Owner", "Manager"):
+                self._json_err("forbidden", 403)
+                return
+            from foundation.domains import reel_brand
+            try:
+                if path.endswith("/save"):
+                    if user.get("role") != "Owner":
+                        self._json_err("forbidden", 403)
+                        return
+                    res = reel_brand.save_brand(self.store, ws, data)
+                else:
+                    res = reel_brand.get_brand(self.store, ws)
+                self._json_ok(res)
+            except (ValueError, TypeError):
+                self._json_err("Invalid brand settings", 400)
+            return
+
         if path in ("/api/studio/ai-video/queue", "/api/studio/ai-video/job"):
             if self.command != "POST" or user.get("role") not in ("Owner", "Manager"):
                 self._json_err("forbidden", 403)
@@ -3616,7 +3634,11 @@ class Handler(BaseHTTPRequestHandler):
             from foundation.domains import cloud_jobs
             try:
                 if path.endswith("/queue"):
-                    res = cloud_jobs.enqueue(self.store, ws, uid, data.get("clips", []), data.get("audio_asset_id"), data.get("voice_asset_id"), data.get("subtitle_srt", ""), data.get("logo_asset_id"))
+                    logo = data.get("logo_asset_id")
+                    if data.get("use_brand_logo") is True and logo is None:
+                        from foundation.domains import reel_brand
+                        logo = reel_brand.get_brand(self.store, ws)["logo_asset_id"]
+                    res = cloud_jobs.enqueue(self.store, ws, uid, data.get("clips", []), data.get("audio_asset_id"), data.get("voice_asset_id"), data.get("subtitle_srt", ""), logo)
                 else:
                     res = cloud_jobs.status(self.store, ws, int(data.get("job_id", 0)))
                 self._json_ok(res)
