@@ -14,10 +14,10 @@ def ensure(conn):
     )""")
     conn.commit()
 
-def enqueue(store, workspace_id, actor_id, clips, audio_asset_id=None, voice_asset_id=None, subtitle_srt=""):
+def enqueue(store, workspace_id, actor_id, clips, audio_asset_id=None, voice_asset_id=None, subtitle_srt="", logo_asset_id=None):
     if not isinstance(clips,list) or not 1<=len(clips)<=20:
         raise ValueError("Provide 1 to 20 clips")
-    payload=json.dumps({"clips":clips,"audio_asset_id":audio_asset_id,"voice_asset_id":voice_asset_id,"subtitle_srt":subtitle_srt},ensure_ascii=False)
+    payload=json.dumps({"clips":clips,"audio_asset_id":audio_asset_id,"voice_asset_id":voice_asset_id,"subtitle_srt":subtitle_srt,"logo_asset_id":logo_asset_id},ensure_ascii=False)
     if len(payload)>64000:
         raise ValueError("Job payload too large")
     ensure(store.conn)
@@ -45,7 +45,7 @@ def run_one(store):
         return False
     try:
         data=json.loads(payload)
-        result=render_media_reel(store,workspace_id,data["clips"],audio_asset_id=data.get("audio_asset_id"),voice_asset_id=data.get("voice_asset_id"),subtitle_srt=data.get("subtitle_srt",""))
+        result=render_media_reel(store,workspace_id,data["clips"],audio_asset_id=data.get("audio_asset_id"),voice_asset_id=data.get("voice_asset_id"),subtitle_srt=data.get("subtitle_srt",""),logo_asset_id=data.get("logo_asset_id"))
         state="completed" if result.get("ok") else "failed"
     except Exception:
         result={"ok":False,"error":"Rendering failed; inspect server logs"}
