@@ -9,6 +9,9 @@ ENV PYTHONUNBUFFERED=1 \
 
 # Install system dependencies
 RUN apt-get update && apt-get install -y --no-install-recommends \
+    ffmpeg \
+    espeak-ng \
+    libespeak1 \
     curl \
     ca-certificates \
     && rm -rf /var/lib/apt/lists/*
@@ -20,7 +23,7 @@ WORKDIR /app
 COPY requirements.txt .
 
 # Install Python packages
-RUN pip install --no-cache-dir -r requirements.txt
+RUN pip install --no-cache-dir -r requirements.txt -r requirements-cloud-media.txt
 
 # Copy application source code
 COPY . .
