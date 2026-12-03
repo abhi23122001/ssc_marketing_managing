@@ -2459,7 +2459,8 @@
           <textarea id="new-reel-clips" rows="6" placeholder="12,0,4,Project overview&#10;15,2,5,Site survey"></textarea>
           <label for="new-reel-audio">Optional licensed music or voice-over asset ID</label>
           <input id="new-reel-audio" type="number" min="1">
-          <button id="new-reel-render" class="btn btn-primary">Render vertical MP4</button>
+          <button id="new-reel-render" class="btn btn-primary">Queue vertical MP4</button>
+          <label for="new-reel-job">Render job ID</label><input id="new-reel-job" type="number" min="1"><button id="new-reel-check" class="btn btn-secondary">Check job status</button>
           <p id="new-reel-status" role="status"></p>
           <a id="new-reel-download" style="display:none">Download reel</a>
         </div>
@@ -7298,6 +7299,21 @@ async function renderAiVideoStudio(){
     }catch(e){status.textContent=e.message||"Planning failed";}
     finally{b.disabled=false;}
   };
+  $("#new-reel-check").onclick=async()=>{
+    const ws=state.ws, id=Number($("#new-reel-job").value), status=$("#new-reel-status"), link=$("#new-reel-download");
+    link.style.display="none";
+    if(!Number.isInteger(id)||id<1){status.textContent="Enter a valid job ID.";return;}
+    try{
+      const j=await api("/api/studio/ai-video/job",{method:"POST",body:{job_id:id,workspace_id:ws}});
+      if(state.ws!==ws)return;
+      status.textContent="Job "+id+": "+j.status;
+      if(j.status==="completed" && j.result && j.result.asset_id){
+        status.textContent+=" — Media asset #"+j.result.asset_id;
+        renderMediaAssets();
+      }
+      if(j.status==="failed")status.textContent+=" — Rendering failed.";
+    }catch(e){status.textContent=e.message||"Status unavailable";}
+  };
   btn.onclick = async ()=>{
     const status = $("#new-reel-status"), link = $("#new-reel-download");
     link.style.display = "none";
@@ -7312,12 +7328,12 @@ async function renderAiVideoStudio(){
         return {asset_id,start,duration,caption:parts.slice(3).join(", ").slice(0,300)};
       });
       const audio = $("#new-reel-audio").value;
-      const j = await api("/api/studio/ai-video/render-media",{method:"POST",body:{clips,audio_asset_id:audio?Number(audio):null,workspace_id:state.ws}});
-      if(!j.asset_id || !j.download_url) throw new Error("No rendered asset returned.");
-      status.textContent = "Reel saved to media library. Asset ID: "+j.asset_id;
-      link.href = j.download_url;
-      link.style.display = "inline-block";
-      renderMediaAssets();
+      const ws=state.ws;
+      const j = await api("/api/studio/ai-video/queue",{method:"POST",body:{clips,audio_asset_id:audio?Number(audio):null,workspace_id:ws}});
+      if(!j.job_id) throw new Error("Job submission not confirmed.");
+      if(state.ws!==ws)return;
+      $("#new-reel-job").value=j.job_id;
+      status.textContent="Queued job #"+j.job_id+". Save this ID to check status after reopening the browser.";
     } catch(e) { status.textContent = e.message || "Render failed"; }
     finally { btn.disabled = false; }
   };
