@@ -2457,6 +2457,21 @@
         <div class="card">
           <label for="new-reel-clips">Clips: asset ID, start seconds, duration seconds, optional caption (one per line)</label>
           <textarea id="new-reel-clips" rows="6" placeholder="12,0,4,Project overview&#10;15,2,5,Site survey"></textarea>
+          <div class="card">
+            <h4>Server voice-over and subtitles</h4>
+            <label for="voice-text">Narration text</label><textarea id="voice-text" rows="4" maxlength="3000"></textarea>
+            <label for="voice-select">Voice</label><select id="voice-select"><option value="">Server default</option></select>
+            <button id="voice-load" class="btn btn-secondary">Load available voices</button>
+            <label for="voice-rate">Speech rate</label><input id="voice-rate" type="number" min="100" max="220" value="165">
+            <button id="voice-generate" class="btn btn-primary">Generate narration</button>
+            <p id="voice-status" role="status"></p>
+            <label for="subtitle-asset">Audio or video asset ID</label><input id="subtitle-asset" type="number" min="1">
+            <label for="subtitle-language">Language</label><select id="subtitle-language"><option value="">Auto detect</option><option value="hi">Hindi</option><option value="en">English</option></select>
+            <button id="subtitle-generate" class="btn btn-primary">Generate subtitles</button>
+            <p id="subtitle-status" role="status"></p>
+            <label for="subtitle-text">Editable SRT subtitles</label><textarea id="subtitle-text" rows="8"></textarea>
+            <button id="subtitle-download" class="btn btn-secondary">Download SRT</button>
+          </div>
           <label for="new-reel-audio">Optional licensed music or voice-over asset ID</label>
           <input id="new-reel-audio" type="number" min="1">
           <button id="new-reel-render" class="btn btn-primary">Queue vertical MP4</button>
@@ -7298,6 +7313,52 @@ async function renderAiVideoStudio(){
       status.textContent="Plan ready ("+j.planning_mode+"). Review clips before rendering.";
     }catch(e){status.textContent=e.message||"Planning failed";}
     finally{b.disabled=false;}
+  };
+  $("#voice-load").onclick=async()=>{
+    const btn=$("#voice-load"), out=$("#voice-status"), ws=state.ws;
+    btn.disabled=true;
+    try{
+      const j=await api("/api/studio/voice/list",{method:"POST",body:{workspace_id:ws}});
+      if(state.ws!==ws)return;
+      const sel=$("#voice-select");
+      sel.replaceChildren(new Option("Server default",""));
+      for(const v of j.voices||[])sel.add(new Option(v.name,v.id));
+      out.textContent="Available server voices loaded.";
+    }catch(e){out.textContent=e.message||"Voice engine unavailable";}
+    finally{btn.disabled=false;}
+  };
+  $("#voice-generate").onclick=async()=>{
+    const btn=$("#voice-generate"), out=$("#voice-status"), ws=state.ws;
+    btn.disabled=true;out.textContent="Generating narration...";
+    try{
+      const j=await api("/api/studio/voice/generate",{method:"POST",body:{workspace_id:ws,text:$("#voice-text").value,voice_id:$("#voice-select").value||null,rate:Number($("#voice-rate").value)}});
+      if(state.ws!==ws)return;
+      if(!j.asset_id)throw new Error("No audio asset returned");
+      $("#new-reel-audio").value=j.asset_id;
+      $("#subtitle-asset").value=j.asset_id;
+      out.textContent="Narration saved as asset #"+j.asset_id+"; selected as reel audio.";
+      renderMediaAssets();
+    }catch(e){out.textContent=e.message||"Narration failed";}
+    finally{btn.disabled=false;}
+  };
+  $("#subtitle-generate").onclick=async()=>{
+    const btn=$("#subtitle-generate"), out=$("#subtitle-status"), ws=state.ws;
+    btn.disabled=true;out.textContent="Transcribing on server...";
+    try{
+      const j=await api("/api/studio/voice/transcribe",{method:"POST",body:{workspace_id:ws,asset_id:Number($("#subtitle-asset").value),language:$("#subtitle-language").value}});
+      if(state.ws!==ws)return;
+      if(typeof j.srt!=="string")throw new Error("No subtitle output returned");
+      $("#subtitle-text").value=j.srt;
+      out.textContent="Detected language: "+j.language+". Review and download SRT.";
+    }catch(e){out.textContent=e.message||"Transcription failed";}
+    finally{btn.disabled=false;}
+  };
+  $("#subtitle-download").onclick=()=>{
+    const text=$("#subtitle-text").value;
+    if(!text.trim())return;
+    const url=URL.createObjectURL(new Blob([text],{type:"text/plain;charset=utf-8"}));
+    const a=document.createElement("a");a.href=url;a.download="subtitles.srt";a.click();
+    setTimeout(()=>URL.revokeObjectURL(url),1000);
   };
   $("#new-reel-check").onclick=async()=>{
     const ws=state.ws, id=Number($("#new-reel-job").value), status=$("#new-reel-status"), link=$("#new-reel-download");
