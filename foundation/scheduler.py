@@ -116,6 +116,32 @@ def check_and_run_due_jobs(store: Store) -> int:
     return executed_count
 
 
+def run_daily_cloud_backup(store: Store) -> None:
+    import os
+    from pathlib import Path
+    from foundation.cloud_backup import snapshot, verify
+    from foundation.config import project_root
+    if os.getenv("SHAH_DAILY_BACKUP_ENABLED") != "1":
+        return
+    day = now_kolkata().strftime("%Y-%m-%d")
+    if getattr(store, "_verified_backup_day", None) == day:
+        return
+    db = next((r[2] for r in store.conn.execute("PRAGMA database_list") if r[1] == "main"), "")
+    if not db:
+        return
+    folder = project_root() / "data" / "cloud_backups"
+    target = folder / f"daily-{day}.sqlite"
+    if not target.exists():
+        snapshot(db, target)
+    verify(target)
+    store._verified_backup_day = day
+    logger.info("Daily database snapshot verified")
+    # Keep seven verified daily snapshots. Never prune other files.
+    import re
+    backups = sorted(p for p in folder.glob("daily-*.sqlite") if re.fullmatch(r"daily-\d{4}-\d{2}-\d{2}\.sqlite", p.name))
+    for old in backups[:-7]:
+        old.unlink()
+
 def _scheduler_loop(store: Store, poll_interval_sec: int = 30) -> None:
     """Main daemon loop running every poll_interval_sec."""
     logger.info("SHAH Group AI OS Background Scheduler loop started.")
@@ -130,6 +156,10 @@ def _scheduler_loop(store: Store, poll_interval_sec: int = 30) -> None:
             check_and_run_due_jobs(store)
         except Exception as e:
             logger.error(f"Scheduler loop error: {e}")
+        try:
+            run_daily_cloud_backup(store)
+        except Exception:
+            logger.exception("Daily cloud backup failed")
         # Sleep in small slices to respond promptly to stop event
         for _ in range(poll_interval_sec * 2):
             if _STOP_EVENT.is_set():
