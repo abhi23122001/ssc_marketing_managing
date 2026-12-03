@@ -171,14 +171,20 @@ def enqueue_publish(store: Store, actor_id: int, content_id: int,
     a = store.fetchone("SELECT * FROM social_content_items WHERE id=?", (content_id,))
     if not a:
         raise LookupError(f"content item {content_id} not found")
-    # re-verify approval on the exact version before enqueueing.
+    ws = get_content_workspace(store, content_id)
+    if client_workspace_id and client_workspace_id != ws:
+        raise PermissionError("workspace mismatch")
     latest = latest_approved_version(store, content_id)
-    if not latest or latest["status"] != "approved":
-        raise PermissionError("no approved version for this content")
-    # Version is locked; requalify approval immediately before the external call.
-    latest = latest_approved_version(store, content_id)
-    if not latest or not latest["final_script"]:
-        raise PermissionError("approved version missing final media")
+    if not latest or latest["status"] != "approved" or not latest.get("final_media_url"):
+        raise PermissionError("approved version with final media required")
+    if account_id is None:
+        raise ValueError("select a connected publishing account")
+    account = store.fetchone("SELECT * FROM social_accounts WHERE id=? AND COALESCE(client_workspace_id, workspace_id)=?", (account_id, ws))
+    if not account or account["platform"] != a["platform"] or account["connection_status"] != "connected":
+        raise PermissionError("connected account for this workspace and platform required")
+    existing = store.fetchone("SELECT * FROM social_publish_jobs WHERE workspace_id=? AND content_id=? AND version=? AND account_id=? AND status IN ('scheduled','published','reconciled')", (ws, content_id, latest["final_version"], account_id))
+    if existing:
+        return existing
     cur = store.conn.execute(
         "INSERT INTO social_publish_jobs (workspace_id, content_id, version, account_id, "
         "client_workspace_id, platform, publish_at, status) VALUES (?,?,?,?,?,?,?,?)",
@@ -211,9 +217,7 @@ def reconcile_publish(store: Store, job_id: int) -> dict:
     if job["status"] == "published":
         return job
     # In a real deployment this would call the platform API + post-status query.
-    job["status"] = "reconciled"
-    job["status_detail"] = "manual verification required before publish"
-    store.conn.commit()
+    job["status_detail"] = "manual verification required; platform outcome not confirmed"
     return job
 
 
