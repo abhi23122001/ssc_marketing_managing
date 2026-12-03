@@ -248,6 +248,7 @@ class Store:
         # core tables (roles/users/workspaces/resources/approvals/audit/sessions)
         # plus demo users are created above.
         self.seed_demo_users()
+        self.bootstrap_production_owner()
         # Domain tables (departments, employees, payroll, attendance, sites, AI Brain)
         # and M19 social-marketing tables are both created idempotently here.
         from .domains.migrate import create_domain_tables, create_m19_tables
@@ -335,6 +336,18 @@ class Store:
                      self._role_id(u["role"]), u["workspace"]),
                 )
             self.conn.commit()
+
+    def bootstrap_production_owner(self) -> None:
+        import os
+        if os.environ.get("APP_ENV", "").lower() != "production":
+            return
+        if self.conn.execute("SELECT COUNT(*) FROM users").fetchone()[0]:
+            return
+        username = os.environ.get("SHAH_BOOTSTRAP_OWNER_USERNAME", "").strip()
+        password = os.environ.get("SHAH_BOOTSTRAP_OWNER_PASSWORD", "")
+        if not username or len(password) < 16 or not any(c.isdigit() for c in password):
+            raise RuntimeError("Configure initial Owner credentials (minimum 16 characters and a digit)")
+        self.create_user(username, password, "Owner", self._role_id("Owner"), "SSC")
 
     def _role_id(self, code: str) -> int:
         row = self.conn.execute("SELECT id FROM roles WHERE code=?", (code,)).fetchone()
