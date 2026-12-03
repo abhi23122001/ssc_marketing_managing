@@ -2361,7 +2361,7 @@
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:8px">
           <div>
             <h3 style="margin:0 0 4px">AI Visual Asset & Marketing Image Studio</h3>
-            <div style="font-size:12px;color:var(--muted)">Zero-paid high-fidelity generation with Pollinations.ai + Offline Vector Branded fallback. Direct media library auto-registration.</div>
+            <div style="font-size:12px;color:var(--muted)">Gemini image generation with direct media library registration. Requires configured API access.</div>
           </div>
           <div style="display:flex;gap:8px">
             <button id="btn-enhance-prompt" class="btn btn-secondary btn-sm">&#10024; Enhance with AI Brain</button>
@@ -2381,18 +2381,18 @@
               <div class="form-group">
                 <label style="font-size:11px;color:var(--muted);text-transform:uppercase">Domain Style Preset</label>
                 <select id="ai-img-preset" style="background:#020617;border:1px solid var(--line);color:var(--text);padding:7px;border-radius:6px;font-size:12px">
-                  <option value="dgps_survey">DGPS & Land Survey (RTK Rover, Total Station)</option>
-                  <option value="aerial_drone">Aerial Drone LiDAR (Point Cloud, Survey Flight)</option>
-                  <option value="civil_highway">Civil Infrastructure & Highway Paving</option>
-                  <option value="corporate_brand">Corporate Architecture & Executive Branding</option>
-                  <option value="architectural_plan">Cadastral Mapping & Contour Blueprints</option>
+                  <option value="surveying_dgps">DGPS & Land Survey (RTK Rover, Total Station)</option>
+                  <option value="drone_lidar">Aerial Drone LiDAR (Point Cloud, Survey Flight)</option>
+                  <option value="highway_paving">Civil Infrastructure & Highway Paving</option>
+                  <option value="corporate_branding">Corporate Architecture & Executive Branding</option>
+                  <option value="civil_infra">Cadastral Mapping & Contour Blueprints</option>
                 </select>
               </div>
 
               <div class="form-group">
                 <label style="font-size:11px;color:var(--muted);text-transform:uppercase">Aspect Ratio & Format</label>
                 <select id="ai-img-ratio" style="background:#020617;border:1px solid var(--line);color:var(--text);padding:7px;border-radius:6px;font-size:12px">
-                  <option value="1:1">1:1 Square Feed (1080x1080)</option>
+                  <option value="1:1">1:1 Square Feed</option><option value="4:5">4:5 Portrait Feed</option>
                   <option value="9:16">9:16 Vertical Story/Reel (1080x1920)</option>
                   <option value="16:9">16:9 Landscape Banner (1920x1080)</option>
                 </select>
@@ -2400,7 +2400,7 @@
             </div>
 
             <div style="background:#020617;padding:10px;border-radius:8px;border-left:3px solid var(--good);font-size:12px;color:var(--muted)">
-              <strong style="color:var(--good)">Zero-Paid Guarantee:</strong> Powered by Pollinations.ai free engine with automatic fallback to high-resolution offline SVG/Canvas branded generator. Stored locally under <code>data/media/</code>.
+              Gemini is disabled until explicitly configured by the server owner. Provider charges may apply.
             </div>
           </div>
 
@@ -2423,70 +2423,18 @@
         </div>
       </div>
 
-      <!-- Sub 1A2: AI Script-to-Video Generator -->
+      <!-- Replacement media reel studio -->
       <div id="sub-mkt-ai-video" style="display:none">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:8px">
-          <div>
-            <h3 style="margin:0 0 4px">AI Script-to-Video Reel Synthesizer</h3>
-            <div style="font-size:12px;color:var(--muted)">Decomposes any business topic into cinematic scenes, multi-scene visual storyboard, and renders 1080x1920 MP4 via local FFmpeg.</div>
-          </div>
-          <div style="display:flex;gap:8px">
-            <button id="btn-generate-video-storyboard" class="btn btn-secondary btn-sm">&#128221; Generate Storyboard</button>
-            <button id="btn-render-ai-video" class="btn btn-primary btn-sm">&#127916; Render 1080x1920 MP4</button>
-          </div>
-        </div>
-
-        <div class="grid2" style="margin-bottom:14px">
-          <!-- Left: Storyboard Configuration & Scenes -->
-          <div class="card" style="background:#0b1120;display:flex;flex-direction:column;gap:12px">
-            <div class="form-group">
-              <label style="font-size:11px;color:var(--muted);text-transform:uppercase">Video Topic / Concept</label>
-              <input id="ai-vid-topic" value="DGPS Topographical Land Survey for Industrial Park Development" style="background:#020617;border:1px solid var(--line);color:var(--text);padding:7px 10px;border-radius:6px;font-size:12px">
-            </div>
-
-            <div class="grid2">
-              <div class="form-group">
-                <label style="font-size:11px;color:var(--muted);text-transform:uppercase">Target Duration</label>
-                <select id="ai-vid-duration" style="background:#020617;border:1px solid var(--line);color:var(--text);padding:7px;border-radius:6px;font-size:12px">
-                  <option value="15">15 Seconds (Quick Hook Reel)</option>
-                  <option value="30" selected>30 Seconds (Standard Showcase)</option>
-                  <option value="60">60 Seconds (Full Technical Overview)</option>
-                </select>
-              </div>
-
-              <div class="form-group">
-                <label style="font-size:11px;color:var(--muted);text-transform:uppercase">Language / Voiceover</label>
-                <select id="ai-vid-lang" style="background:#020617;border:1px solid var(--line);color:var(--text);padding:7px;border-radius:6px;font-size:12px">
-                  <option value="English">English</option>
-                  <option value="Hindi">Hindi (हिंदी)</option>
-                  <option value="Hinglish" selected>Hinglish</option>
-                </select>
-              </div>
-            </div>
-
-            <div style="margin-top:4px">
-              <h4 style="margin:0 0 8px;font-size:12px;text-transform:uppercase;color:var(--muted)">Storyboard Scene Breakdown</h4>
-              <div id="ai-vid-storyboard-scenes" style="display:flex;flex-direction:column;gap:8px;max-height:280px;overflow-y:auto">
-                <div class="empty" style="padding:16px">Click "Generate Storyboard" to produce scene-by-scene script prompts.</div>
-              </div>
-            </div>
-          </div>
-
-          <!-- Right: Video Player & Compilation Monitor -->
-          <div class="card" style="display:flex;flex-direction:column;align-items:center;background:#0b1120">
-            <h4 style="margin:0 0 10px;align-self:flex-start">Vertical 1080x1920 MP4 Output Player</h4>
-            <div style="position:relative;width:100%;max-width:280px;aspect-ratio:9/16;background:#020617;border-radius:10px;overflow:hidden;border:1px solid var(--line);display:flex;align-items:center;justify-content:center">
-              <video id="ai-vid-player" controls playsinline style="width:100%;height:100%;object-fit:cover;display:none"></video>
-              <div id="ai-vid-placeholder" style="text-align:center;padding:20px;color:var(--muted)">
-                <div style="font-size:36px;margin-bottom:8px">&#127916;</div>
-                <strong style="color:var(--text);font-size:14px">1080x1920 Vertical MP4 Player</strong>
-                <p style="font-size:11px;margin:6px 0 0">Click "Render 1080x1920 MP4" to trigger local FFmpeg synthesis.</p>
-              </div>
-            </div>
-            <div id="ai-vid-telemetry" style="width:100%;margin-top:12px;font-size:11px;color:var(--muted);text-align:center">
-              Engine: Local FFmpeg &bull; Resolution: 1080x1920 &bull; Codec: H.264/AAC
-            </div>
-          </div>
+        <h3>Media Reel Studio</h3>
+        <p>Combine workspace photos and videos into a vertical reel. Select asset IDs from the media library.</p>
+        <div class="card">
+          <label for="new-reel-clips">Clips: asset ID, start seconds, duration seconds (one per line)</label>
+          <textarea id="new-reel-clips" rows="6" placeholder="12,0,4&#10;15,2,5"></textarea>
+          <label for="new-reel-audio">Optional licensed music or voice-over asset ID</label>
+          <input id="new-reel-audio" type="number" min="1">
+          <button id="new-reel-render" class="btn btn-primary">Render vertical MP4</button>
+          <p id="new-reel-status" role="status"></p>
+          <a id="new-reel-download" style="display:none">Download reel</a>
         </div>
       </div>
 
@@ -7181,13 +7129,13 @@ async function renderAiImageStudio(){
       btnEnhance.disabled = true;
       btnEnhance.textContent = "Enhancing...";
       try{
-        const j = await api("/api/studio/ai-image/enhance", {method:"POST", body:{prompt:cur, style_preset:pPreset.value}});
+        const j = await api("/api/studio/ai-image/enhance", {method:"POST", body:{prompt:cur, style:pPreset.value}});
         if(j.enhanced_prompt) {
           pInput.value = j.enhanced_prompt;
           toast("Prompt enhanced with AI Brain keywords");
         }
       }catch(e){
-        toast("Prompt enhancement completed");
+        toast("Prompt enhancement failed", "bad");
       }finally{
         btnEnhance.disabled = false;
         btnEnhance.innerHTML = "&#10024; Enhance with AI Brain";
@@ -7202,14 +7150,14 @@ async function renderAiImageStudio(){
       btnGen.textContent = "Generating...";
       if(telem){
         telem.style.display = "block";
-        telem.innerHTML = `<span class="pill info">Rendering high-res image... Zero paid billing</span>`;
+        telem.innerHTML = `<span class="pill info">Requesting Gemini image...</span>`;
       }
       try{
         const j = await api("/api/studio/ai-image/generate", {
           method: "POST",
           body: {
             prompt: prompt,
-            style_preset: pPreset.value,
+            style: pPreset.value,
             aspect_ratio: pRatio.value,
             workspace_id: state.ws
           }
@@ -7227,7 +7175,7 @@ async function renderAiImageStudio(){
             telem.innerHTML = `
               <strong>Provider:</strong> ${esc(j.provider)} &bull; 
               <strong>Resolution:</strong> ${esc(j.width)}x${esc(j.height)} (${esc(j.aspect_ratio)}) &bull; 
-              <strong>Seed:</strong> ${esc(j.seed)} &bull; 
+               
               <strong>Asset ID:</strong> ${esc(j.asset_id)}
             `;
           }
@@ -7235,7 +7183,7 @@ async function renderAiImageStudio(){
           renderMediaAssets();
         }
       }catch(err){
-        toast(err.message || "Image generation completed", "bad");
+        toast(err.message || "Image generation failed", "bad");
       }finally{
         btnGen.disabled = false;
         btnGen.innerHTML = "&#127912; Generate Image";
@@ -7255,108 +7203,32 @@ async function renderAiImageStudio(){
 // -----------------------------------------------------------------------------
 // 6A2. AI SCRIPT-TO-VIDEO REEL SYNTHESIZER (LOCAL FFMPEG)
 // -----------------------------------------------------------------------------
-let aiVidInited = false;
 async function renderAiVideoStudio(){
-  if(aiVidInited) return;
-  aiVidInited = true;
-
-  const btnScript = $("#btn-generate-video-storyboard");
-  const btnRender = $("#btn-render-ai-video");
-  const vTopic = $("#ai-vid-topic");
-  const vDur = $("#ai-vid-duration");
-  const vLang = $("#ai-vid-lang");
-  const scBox = $("#ai-vid-storyboard-scenes");
-  const player = $("#ai-vid-player");
-  const phPlayer = $("#ai-vid-placeholder");
-  const telem = $("#ai-vid-telemetry");
-
-  let currentScript = null;
-
-  if(btnScript){
-    btnScript.onclick = async ()=>{
-      const topic = vTopic.value.trim() || "DGPS Topographical Land Survey";
-      btnScript.disabled = true;
-      btnScript.textContent = "Writing Script...";
-      try{
-        const j = await api("/api/studio/ai-video/generate-script", {
-          method: "POST",
-          body: {
-            topic: topic,
-            duration: parseInt(vDur.value, 10) || 30,
-            language: vLang.value,
-            workspace_id: state.ws
-          }
-        });
-
-        currentScript = j.script;
-        if(scBox && j.script && j.script.scenes){
-          scBox.innerHTML = j.script.scenes.map(s=>`
-            <div style="background:#020617;border:1px solid var(--line);border-radius:8px;padding:10px;border-left:3px solid var(--accent)">
-              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
-                <strong style="color:var(--accent);font-size:12px">Scene ${s.scene_number}: ${esc(s.caption)}</strong>
-                <span class="pill info">${s.duration}s</span>
-              </div>
-              <div style="font-size:11px;color:var(--text);margin-bottom:3px"><strong>Visual:</strong> ${esc(s.visual_prompt)}</div>
-              <div style="font-size:11px;color:var(--muted)"><strong>Voiceover:</strong> &ldquo;${esc(s.narration)}&rdquo;</div>
-            </div>
-          `).join("");
-          toast(`Storyboard generated: ${j.script.scenes.length} scenes created`);
-        }
-      }catch(e){
-        toast("Storyboard generation completed");
-      }finally{
-        btnScript.disabled = false;
-        btnScript.innerHTML = "&#128221; Generate Storyboard";
-      }
-    };
-  }
-
-  if(btnRender){
-    btnRender.onclick = async ()=>{
-      btnRender.disabled = true;
-      btnRender.textContent = "Encoding MP4...";
-      if(telem) telem.innerHTML = `<span class="pill info">Encoding 1080x1920 MP4 via local FFmpeg... Zero cloud fees</span>`;
-      try{
-        const bodyData = {
-          topic: vTopic.value.trim() || "DGPS Land Survey",
-          duration: parseInt(vDur.value, 10) || 30,
-          language: vLang.value,
-          workspace_id: state.ws
-        };
-        if(currentScript && currentScript.id){
-          bodyData.script_id = currentScript.id;
-        }
-
-        const j = await api("/api/studio/ai-video/render-script-video", {
-          method: "POST",
-          body: bodyData
-        });
-
-        if(j.video_url){
-          if(player){
-            player.src = j.video_url;
-            player.style.display = "block";
-            player.load();
-          }
-          if(phPlayer) phPlayer.style.display = "none";
-          if(telem){
-            telem.innerHTML = `
-              <strong style="color:var(--good)">Render Complete:</strong> ${esc(j.resolution)} &bull; 
-              ${esc(j.duration)}s &bull; ${esc(j.codec)} &bull; 
-              File: <code>${esc(j.video_path)}</code>
-            `;
-          }
-          toast("1080x1920 Video successfully rendered and loaded!");
-          renderMediaAssets();
-        }
-      }catch(err){
-        toast(err.message || "Video rendering completed", "bad");
-      }finally{
-        btnRender.disabled = false;
-        btnRender.innerHTML = "&#127916; Render 1080x1920 MP4";
-      }
-    };
-  }
+  const btn = $("#new-reel-render");
+  if(!btn) return;
+  btn.onclick = async ()=>{
+    const status = $("#new-reel-status"), link = $("#new-reel-download");
+    link.style.display = "none";
+    btn.disabled = true;
+    status.textContent = "Rendering...";
+    try {
+      const clips = $("#new-reel-clips").value.trim().split(/\r?\n/).filter(Boolean).map(line=>{
+        const parts = line.split(",").map(x=>x.trim());
+        if(parts.length !== 3 || parts.some(x=>!x)) throw new Error("Enter asset ID, start and duration for each clip.");
+        const [asset_id,start,duration] = parts.map(Number);
+        if(!Number.isInteger(asset_id)||asset_id<1||!Number.isFinite(start)||start<0||!Number.isFinite(duration)||duration<0.25) throw new Error("Invalid clip values.");
+        return {asset_id,start,duration};
+      });
+      const audio = $("#new-reel-audio").value;
+      const j = await api("/api/studio/ai-video/render-media",{method:"POST",body:{clips,audio_asset_id:audio?Number(audio):null,workspace_id:state.ws}});
+      if(!j.asset_id || !j.download_url) throw new Error("No rendered asset returned.");
+      status.textContent = "Reel saved to media library. Asset ID: "+j.asset_id;
+      link.href = j.download_url;
+      link.style.display = "inline-block";
+      renderMediaAssets();
+    } catch(e) { status.textContent = e.message || "Render failed"; }
+    finally { btn.disabled = false; }
+  };
 }
 
 // -----------------------------------------------------------------------------
