@@ -2429,6 +2429,7 @@
         <div class="card">
           <h4>Veo 3 — Generate video</h4>
           <textarea id="veo-prompt" rows="4" placeholder="Describe your video"></textarea>
+          <label>Optional reference image asset ID <input type="number" min="1" id="veo-image" placeholder="Leave empty for text-to-video"></label>
           <select id="veo-ratio"><option value="9:16">Vertical 9:16</option><option value="16:9">Landscape 16:9</option></select>
           <label><input type="checkbox" id="veo-paid"> I authorize one paid generation request. Provider charges may apply.</label>
           <button class="btn btn-primary" id="veo-submit">Submit Veo generation</button>
@@ -7231,7 +7232,7 @@ async function renderAiVideoStudio(){
     b.disabled=true;
     $("#veo-paid").checked=false;
     try {
-      const j=await api("/api/studio/veo/submit",{method:"POST",body:{prompt:$("#veo-prompt").value,aspect_ratio:$("#veo-ratio").value,approve_paid:true,workspace_id:state.ws}});
+      const j=await api("/api/studio/veo/submit",{method:"POST",body:{prompt:$("#veo-prompt").value,aspect_ratio:$("#veo-ratio").value,image_asset_id:$("#veo-image").value ? Number($("#veo-image").value) : null,approve_paid:true,workspace_id:state.ws}});
       if(!j.job_id) throw new Error("Submission not confirmed.");
       $("#veo-job").value=j.job_id;
       status.textContent="Job "+j.job_id+": "+j.status;
