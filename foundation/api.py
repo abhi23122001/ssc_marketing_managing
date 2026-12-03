@@ -3483,6 +3483,9 @@ class Handler(BaseHTTPRequestHandler):
             style = data.get("style", "surveying_dgps")
             from foundation.domains import ai_image_gen
             res = ai_image_gen.generate_ai_image(self.store, prompt, workspace_id=ws, aspect_ratio=aspect, style_key=style, save_to_library=True)
+            if not res.get("ok"):
+                self._json_err(res.get("error", "Image generation failed"), 503)
+                return
             self._json_ok(res)
             return
 
@@ -3511,6 +3514,25 @@ class Handler(BaseHTTPRequestHandler):
             from foundation.domains import ai_video_gen
             scenes = ai_video_gen.decompose_script_to_scenes(topic, "", ws)
             self._json_ok({"topic": topic, "scenes": scenes})
+            return
+
+        if path == "/api/studio/ai-video/render-media":
+            if self.command != "POST":
+                self._json_err("method not allowed", 405)
+                return
+            if user.get("role") not in ("Owner", "Manager"):
+                self._json_err("forbidden", 403)
+                return
+            from foundation.domains import ai_video_gen
+            try:
+                res = ai_video_gen.render_media_reel(self.store, ws, data.get("clips", []))
+            except (ValueError, KeyError, TypeError):
+                self._json_err("Invalid clip selection or timing", 400)
+                return
+            except Exception:
+                self._json_err("Media reel rendering failed", 500)
+                return
+            self._json_ok(res)
             return
 
         if path == "/api/studio/ai-video/render-script-video":
