@@ -2445,7 +2445,8 @@
           <label><input type="checkbox" id="footage-paid"> Authorize sending sampled frames to Gemini; charges may apply.</label>
           <button class="btn" id="footage-analyze">Analyze footage</button>
           <pre id="footage-result" style="white-space:pre-wrap" role="status"></pre>
-          <h4>Hermes reel planner (metadata only)</h4>
+          <h4>Hermes reel planner (optional visual analysis)</h4>
+          <label><input type="checkbox" id="reel-use-visual" checked> Use latest sampled-frame analysis</label>
           <input id="reel-plan-assets" placeholder="Media asset IDs, comma separated">
           <textarea id="reel-plan-brief" rows="3" placeholder="Describe the reel"></textarea>
           <label>Target seconds <input id="reel-plan-duration" type="number" min="5" max="90" value="30"></label>
@@ -7266,16 +7267,19 @@ async function renderAiVideoStudio(){
     }catch(e){status.textContent=e.message||"Import failed";}
     finally{b.disabled=false;}
   };
+  let latestVisual=null;
   $("#footage-analyze").onclick=async()=>{
     const b=$("#footage-analyze"), out=$("#footage-result"), ws=state.ws, id=Number($("#footage-asset").value);
     if(!Number.isInteger(id)||id<1||!$("#footage-paid").checked){out.textContent="Enter a video asset ID and authorize analysis.";return;}
     b.disabled=true;
     $("#footage-paid").checked=false;
+    latestVisual=null;
     out.textContent="Analyzing sampled frames...";
     try{
       const j=await api("/api/studio/ai-video/analyze",{method:"POST",body:{asset_id:id,brief:$("#footage-brief").value,approve_paid:true,workspace_id:ws}});
       if(state.ws!==ws){out.textContent="Workspace changed.";return;}
       if(!j.analysis) throw new Error("No analysis returned.");
+      latestVisual={workspace:ws,asset_id:id,analysis:j.analysis};
       out.textContent=JSON.stringify(j.analysis,null,2);
     }catch(e){out.textContent=e.message||"Analysis unavailable";}
     finally{b.disabled=false;}
@@ -7286,11 +7290,11 @@ async function renderAiVideoStudio(){
     try{
       const ids=$("#reel-plan-assets").value.split(",").map(x=>Number(x.trim()));
       if(ids.some(x=>!Number.isInteger(x)||x<1)) throw new Error("Enter valid asset IDs.");
-      const j=await api("/api/studio/ai-video/plan-media",{method:"POST",body:{asset_ids:ids,brief:$("#reel-plan-brief").value,target_seconds:Number($("#reel-plan-duration").value),workspace_id:ws}});
+      const j=await api("/api/studio/ai-video/plan-media",{method:"POST",body:{asset_ids:ids,brief:$("#reel-plan-brief").value,target_seconds:Number($("#reel-plan-duration").value),visual_context:$("#reel-use-visual").checked && latestVisual && latestVisual.workspace===ws && ids.includes(latestVisual.asset_id) ? {asset_id:latestVisual.asset_id,analysis:latestVisual.analysis} : null,workspace_id:ws}});
       if(state.ws!==ws) throw new Error("Workspace changed; regenerate plan.");
       if(!Array.isArray(j.clips)) throw new Error("No valid plan returned.");
       $("#new-reel-clips").value=j.clips.map(c=>[c.asset_id,c.start,c.duration,String(c.caption||"").replace(/[\r\n]+/g," ")].join(",")).join("\n");
-      status.textContent="Plan ready. Review clips before rendering.";
+      status.textContent="Plan ready ("+j.planning_mode+"). Review clips before rendering.";
     }catch(e){status.textContent=e.message||"Planning failed";}
     finally{b.disabled=false;}
   };
