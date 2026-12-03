@@ -187,7 +187,7 @@ def render_script_video(
         "free_tier": True
     }
 
-def render_media_reel(store: Store, workspace_id: str, clips: List[Dict[str, Any]], audio_asset_id: Optional[int] = None) -> Dict[str, Any]:
+def render_media_reel(store: Store, workspace_id: str, clips: List[Dict[str, Any]], audio_asset_id: Optional[int] = None, voice_asset_id: Optional[int] = None) -> Dict[str, Any]:
     """Render ordered, trimmed workspace media assets into a vertical MP4."""
     from pathlib import Path
     import tempfile
@@ -231,6 +231,14 @@ def render_media_reel(store: Store, workspace_id: str, clips: List[Dict[str, Any
         audio_source = (root / row[0]).resolve()
         if not audio_source.is_relative_to(data_root) or not audio_source.is_file():
             raise ValueError("Audio file unavailable")
+    voice_source = None
+    if voice_asset_id is not None:
+        row = store.conn.execute("SELECT filename, file_type FROM social_media_assets WHERE id=? AND workspace_id=?", (int(voice_asset_id), workspace_id)).fetchone()
+        if not row or row[1] != "audio":
+            raise ValueError("Narration asset unavailable")
+        voice_source = (root / row[0]).resolve()
+        if not voice_source.is_relative_to(data_root) or not voice_source.is_file():
+            raise ValueError("Narration file unavailable")
     def run(args, cwd=None):
         result = subprocess.run([FFMPEG, "-nostdin", "-y", *args], capture_output=True, timeout=300, cwd=cwd)
         if result.returncode:
@@ -255,7 +263,11 @@ def render_media_reel(store: Store, workspace_id: str, clips: List[Dict[str, Any
                      str(temp / f"clip{i}.mp4")], cwd=temp)
             manifest = temp / "concat.txt"
             manifest.write_text("".join(f"file 'clip{i}.mp4'\n" for i in range(len(inputs))), encoding="utf-8")
-            if audio_source:
+            if voice_source and audio_source:
+                run(["-f","concat","-safe","1","-i",str(manifest),"-stream_loop","-1","-i",str(audio_source),"-i",str(voice_source),"-filter_complex","[1:a]volume=0.18[m];[2:a]apad,asplit=2[v][side];[m][side]sidechaincompress=threshold=0.03:ratio=8[duck];[duck][v]amix=inputs=2:duration=longest:normalize=0,alimiter=limit=0.95[a]","-map","0:v:0","-map","[a]","-c:v","copy","-c:a","aac","-t",str(total),"-movflags","+faststart",str(target)])
+            elif voice_source:
+                run(["-f","concat","-safe","1","-i",str(manifest),"-i",str(voice_source),"-map","0:v:0","-map","1:a:0","-af","apad","-c:v","copy","-c:a","aac","-t",str(total),"-movflags","+faststart",str(target)])
+            elif audio_source:
                 run(["-f", "concat", "-safe", "1", "-i", str(manifest), "-stream_loop", "-1", "-i", str(audio_source), "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-af", "volume=0.7", "-shortest", "-movflags", "+faststart", str(target)])
             else:
                 run(["-f", "concat", "-safe", "1", "-i", str(manifest), "-c", "copy", "-movflags", "+faststart", str(target)])
@@ -267,7 +279,7 @@ def render_media_reel(store: Store, workspace_id: str, clips: List[Dict[str, Any
                 digest.update(chunk)
         cur = store.conn.execute(
             "INSERT INTO social_media_assets (workspace_id, filename, file_type, content_type, duration_seconds, resolution, frame_rate, has_audio, checksum, status, thumb_url) VALUES (?, ?, 'video', 'video/mp4', ?, '1080x1920', '30', ?, ?, 'ready', '')",
-            (workspace_id, target.relative_to(root).as_posix(), total, int(audio_source is not None), digest.hexdigest()[:16]))
+            (workspace_id, target.relative_to(root).as_posix(), total, int(audio_source is not None or voice_source is not None), digest.hexdigest()[:16]))
         store.conn.commit()
     except Exception:
         target.unlink(missing_ok=True)
