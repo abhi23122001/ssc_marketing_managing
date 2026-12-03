@@ -3525,7 +3525,7 @@ class Handler(BaseHTTPRequestHandler):
                 return
             from foundation.domains import ai_video_gen
             try:
-                res = ai_video_gen.render_media_reel(self.store, ws, data.get("clips", []))
+                res = ai_video_gen.render_media_reel(self.store, ws, data.get("clips", []), audio_asset_id=data.get("audio_asset_id"))
             except (ValueError, KeyError, TypeError):
                 self._json_err("Invalid clip selection or timing", 400)
                 return
