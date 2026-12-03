@@ -1,0 +1,72 @@
+"""Optional local voice engines. No external API requests."""
+import math
+import re
+from pathlib import Path
+
+def synthesize_voice(text, output, voice_id=None, rate=165):
+    import pyttsx3
+    if not isinstance(text,str) or not 1 <= len(text.strip()) <= 3000:
+        raise ValueError("Narration must contain 1–3000 characters")
+    if not 100 <= int(rate) <= 220:
+        raise ValueError("Invalid speech rate")
+    output = Path(output)
+    if output.suffix.lower() != ".wav" or output.exists():
+        raise ValueError("Expected new WAV output")
+    engine = pyttsx3.init()
+    try:
+        voices = engine.getProperty("voices")
+        if voice_id is not None:
+            if voice_id not in {v.id for v in voices}:
+                raise ValueError("Voice not installed")
+            engine.setProperty("voice",voice_id)
+        engine.setProperty("rate",int(rate))
+        engine.save_to_file(text.strip(),str(output))
+        engine.runAndWait()
+        if not output.is_file() or output.stat().st_size <= 44:
+            raise RuntimeError("Speech engine produced no audio")
+    finally:
+        engine.stop()
+    return output
+
+def available_voices():
+    import pyttsx3
+    engine = pyttsx3.init()
+    try:
+        return [{"id":v.id,"name":v.name} for v in engine.getProperty("voices")]
+    finally:
+        engine.stop()
+
+def transcribe_local(source, model_directory, language=None):
+    """Use a preinstalled faster-whisper model; never download models implicitly."""
+    from faster_whisper import WhisperModel
+    model_directory = Path(model_directory)
+    if not model_directory.is_dir():
+        raise RuntimeError("Install a local Whisper model first")
+    if language not in (None,"hi","en"):
+        raise ValueError("Unsupported language")
+    model = WhisperModel(str(model_directory),device="cpu",compute_type="int8",local_files_only=True,cpu_threads=2)
+    segments, info = model.transcribe(str(source),language=language,beam_size=1,vad_filter=True)
+    result=[]
+    for s in segments:
+        if len(result)>=2000:
+            raise ValueError("Too many subtitle segments")
+        if math.isfinite(s.start) and math.isfinite(s.end) and 0<=s.start<s.end:
+            result.append({"start":s.start,"end":s.end,"text":s.text.strip()[:500]})
+    return {"language":info.language,"segments":result}
+
+def to_srt(segments):
+    def stamp(t):
+        ms=round(float(t)*1000)
+        if ms<0:
+            raise ValueError("Negative subtitle time")
+        h,ms=divmod(ms,3600000)
+        m,ms=divmod(ms,60000)
+        s,ms=divmod(ms,1000)
+        return f"{h:02}:{m:02}:{s:02},{ms:03}"
+    blocks=[]
+    for i,seg in enumerate(segments,1):
+        if float(seg["end"])<=float(seg["start"]):
+            raise ValueError("Invalid subtitle range")
+        text=re.sub(r"[\r\n]+"," ",str(seg["text"])).strip()
+        blocks.append(f"{i}\n{stamp(seg['start'])} --> {stamp(seg['end'])}\n{text}\n")
+    return "\n".join(blocks)
