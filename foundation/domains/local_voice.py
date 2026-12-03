@@ -106,3 +106,29 @@ def transcribe_asset(store,workspace_id,asset_id,language=None):
         raise RuntimeError("Server Whisper model not configured")
     result=transcribe_local(source,model,language)
     return {"ok":True,**result,"srt":to_srt(result["segments"])}
+
+
+def validate_srt(value, duration):
+    """Accept plain timed text only, within the final reel duration."""
+    blocks=re.split(r"\n\s*\n",value.replace("\r\n","\n").strip())
+    if len(blocks)>300:
+        raise ValueError("Too many subtitles")
+    segments=[]
+    def seconds(stamp):
+        h,m,s,ms=map(int,re.split(r"[:,]",stamp))
+        if m>=60 or s>=60:
+            raise ValueError("Invalid subtitle timestamp")
+        return h*3600+m*60+s+ms/1000
+    for block in blocks:
+        lines=block.splitlines()
+        if len(lines)<3 or not lines[0].isdigit():
+            raise ValueError("Invalid SRT block")
+        match=re.fullmatch(r"(\d{2}:\d{2}:\d{2},\d{3}) --> (\d{2}:\d{2}:\d{2},\d{3})",lines[1])
+        if not match:
+            raise ValueError("Invalid SRT timing")
+        start,end=map(seconds,match.groups())
+        caption=" ".join(lines[2:]).strip()
+        if not 0<=start<end<=duration+0.001 or not caption or len(caption)>500 or any(c in caption for c in "<>{}\\"):
+            raise ValueError("Invalid subtitle text or duration")
+        segments.append({"start":start,"end":end,"text":caption})
+    return to_srt(segments)
