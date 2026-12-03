@@ -47,3 +47,50 @@ def poll_video(operation):
         return {"status": "processing"}
     samples = result.get("response", {}).get("generateVideoResponse", {}).get("generatedSamples", [])
     return {"status": "ready" if samples else "no_video", "samples": samples}
+
+
+def ensure_jobs(store):
+    store.conn.execute("""CREATE TABLE IF NOT EXISTS studio_veo_jobs (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        workspace_id TEXT NOT NULL,
+        actor_id INTEGER NOT NULL,
+        prompt TEXT NOT NULL,
+        aspect_ratio TEXT NOT NULL,
+        operation TEXT UNIQUE,
+        status TEXT NOT NULL DEFAULT 'submitting',
+        created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )""")
+    store.conn.commit()
+
+def submit_job(store, workspace_id, actor_id, prompt, aspect_ratio, approve_paid):
+    if approve_paid is not True:
+        raise PermissionError("Explicit paid generation approval required")
+    ensure_jobs(store)
+    cur = store.conn.execute(
+        "INSERT INTO studio_veo_jobs(workspace_id,actor_id,prompt,aspect_ratio) VALUES(?,?,?,?)",
+        (workspace_id,actor_id,prompt,aspect_ratio))
+    job_id = cur.lastrowid
+    store.conn.commit()
+    try:
+        result = start_video(prompt, aspect_ratio, approve_paid=True)
+    except Exception:
+        # A transport failure may occur after provider acceptance; do not retry automatically.
+        store.conn.execute("UPDATE studio_veo_jobs SET status='submission_unconfirmed' WHERE id=?", (job_id,))
+        store.conn.commit()
+        raise
+    store.conn.execute("UPDATE studio_veo_jobs SET operation=?,status='submitted' WHERE id=?", (result["operation"],job_id))
+    store.conn.commit()
+    return {"job_id":job_id,"status":"submitted"}
+
+def job_status(store, workspace_id, job_id):
+    ensure_jobs(store)
+    job = store.fetchone("SELECT * FROM studio_veo_jobs WHERE id=? AND workspace_id=?", (job_id,workspace_id))
+    if not job:
+        raise LookupError("Video job not found")
+    if not job["operation"]:
+        return {"job_id":job_id,"status":job["status"]}
+    result = poll_video(job["operation"])
+    store.conn.execute("UPDATE studio_veo_jobs SET status=? WHERE id=?", (result["status"],job_id))
+    store.conn.commit()
+    # Provider download URLs are kept server-side.
+    return {"job_id":job_id,"status":result["status"]}
