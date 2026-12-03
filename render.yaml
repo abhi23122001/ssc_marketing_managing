@@ -59,3 +59,8 @@ services:
 
       - key: SHAH_DAILY_BACKUP_ENABLED
         value: "1"
+
+      - key: SHAH_CLOUD_HERMES_TOKEN
+        sync: false
+      - key: SHAH_CLOUD_HERMES_MODEL
+        value: stepfun/step-3.7-flash:free
