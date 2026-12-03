@@ -3590,6 +3590,25 @@ class Handler(BaseHTTPRequestHandler):
             self._json_ok(res)
             return
 
+        if path in ("/api/studio/voice/list", "/api/studio/voice/generate", "/api/studio/voice/transcribe"):
+            if self.command != "POST" or user.get("role") not in ("Owner", "Manager"):
+                self._json_err("forbidden", 403)
+                return
+            from foundation.domains import local_voice
+            try:
+                if path.endswith("/list"):
+                    res = {"ok": True, "voices": local_voice.available_voices()}
+                elif path.endswith("/generate"):
+                    res = local_voice.generate_voice_asset(self.store, ws, data.get("text", ""), data.get("voice_id"), data.get("rate", 165))
+                else:
+                    res = local_voice.transcribe_asset(self.store, ws, data.get("asset_id"), data.get("language") or None)
+                self._json_ok(res)
+            except (ValueError, TypeError):
+                self._json_err("Invalid voice or transcription request", 400)
+            except Exception:
+                self._json_err("Server speech engine unavailable or processing failed", 503)
+            return
+
         if path in ("/api/studio/ai-video/queue", "/api/studio/ai-video/job"):
             if self.command != "POST" or user.get("role") not in ("Owner", "Manager"):
                 self._json_err("forbidden", 403)
