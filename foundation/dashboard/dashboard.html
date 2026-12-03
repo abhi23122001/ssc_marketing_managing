@@ -2476,6 +2476,17 @@
           <label for="new-reel-audio">Optional licensed background music asset ID</label>
           <input id="new-reel-audio" type="number" min="1">
           <label for="new-reel-voice">Optional narration asset ID (not looped)</label><input id="new-reel-voice" type="number" min="1">
+          <div class="card">
+          <h4>Workspace brand kit</h4>
+          <label for="brand-reel-name">Company name</label><input id="brand-reel-name" maxlength="100">
+          <label for="brand-reel-logo">Default logo asset ID</label><input id="brand-reel-logo" type="number" min="1">
+          <label for="brand-reel-primary">Primary color</label><input id="brand-reel-primary" type="color" value="#18364c">
+          <label for="brand-reel-secondary">Secondary color</label><input id="brand-reel-secondary" type="color" value="#ffffff">
+          <button id="brand-reel-load" class="btn btn-secondary">Load workspace brand</button>
+          <button id="brand-reel-save" class="btn btn-primary">Save brand (Owner)</button>
+          <p id="brand-reel-status" role="status"></p>
+          </div>
+          <label><input id="brand-reel-use" type="checkbox" checked> Apply default workspace logo if no override selected</label>
           <label for="new-reel-logo">Optional company logo image asset ID</label><input id="new-reel-logo" type="number" min="1">
           <button id="new-reel-render" class="btn btn-primary">Queue vertical MP4</button>
           <label for="new-reel-job">Render job ID</label><input id="new-reel-job" type="number" min="1"><button id="new-reel-check" class="btn btn-secondary">Check job status</button>
@@ -7363,6 +7374,25 @@ async function renderAiVideoStudio(){
     const a=document.createElement("a");a.href=url;a.download="subtitles.srt";a.click();
     setTimeout(()=>URL.revokeObjectURL(url),1000);
   };
+  $("#brand-reel-load").onclick=async()=>{
+    const ws=state.ws,out=$("#brand-reel-status");
+    try{
+      const j=await api("/api/studio/reel-brand/get",{method:"POST",body:{workspace_id:ws}});
+      if(state.ws!==ws)return;
+      $("#brand-reel-name").value=j.brand_name||"";
+      $("#brand-reel-logo").value=j.logo_asset_id||"";
+      $("#brand-reel-primary").value=j.primary_color;
+      $("#brand-reel-secondary").value=j.secondary_color;
+      out.textContent="Brand settings loaded for "+ws;
+    }catch(e){out.textContent=e.message||"Unable to load brand";}
+  };
+  $("#brand-reel-save").onclick=async()=>{
+    const ws=state.ws,out=$("#brand-reel-status");
+    try{
+      await api("/api/studio/reel-brand/save",{method:"POST",body:{workspace_id:ws,brand_name:$("#brand-reel-name").value,logo_asset_id:$("#brand-reel-logo").value?Number($("#brand-reel-logo").value):null,primary_color:$("#brand-reel-primary").value,secondary_color:$("#brand-reel-secondary").value}});
+      if(state.ws===ws)out.textContent="Brand saved for "+ws;
+    }catch(e){out.textContent=e.message||"Unable to save brand";}
+  };
   $("#new-reel-check").onclick=async()=>{
     const ws=state.ws, id=Number($("#new-reel-job").value), status=$("#new-reel-status"), link=$("#new-reel-download");
     link.style.display="none";
@@ -7393,7 +7423,7 @@ async function renderAiVideoStudio(){
       });
       const audio = $("#new-reel-audio").value;
       const ws=state.ws;
-      const j = await api("/api/studio/ai-video/queue",{method:"POST",body:{clips,audio_asset_id:audio?Number(audio):null,voice_asset_id:$("#new-reel-voice").value?Number($("#new-reel-voice").value):null,subtitle_srt:$("#subtitle-burn").checked?$("#subtitle-text").value:"",logo_asset_id:$("#new-reel-logo").value?Number($("#new-reel-logo").value):null,workspace_id:ws}});
+      const j = await api("/api/studio/ai-video/queue",{method:"POST",body:{clips,audio_asset_id:audio?Number(audio):null,voice_asset_id:$("#new-reel-voice").value?Number($("#new-reel-voice").value):null,subtitle_srt:$("#subtitle-burn").checked?$("#subtitle-text").value:"",logo_asset_id:$("#new-reel-logo").value?Number($("#new-reel-logo").value):null,use_brand_logo:$("#brand-reel-use").checked,workspace_id:ws}});
       if(!j.job_id) throw new Error("Job submission not confirmed.");
       if(state.ws!==ws)return;
       $("#new-reel-job").value=j.job_id;
