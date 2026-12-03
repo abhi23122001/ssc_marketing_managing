@@ -2491,6 +2491,7 @@
           <button id="new-reel-render" class="btn btn-primary">Queue vertical MP4</button>
           <label for="new-reel-job">Render job ID</label><input id="new-reel-job" type="number" min="1"><button id="new-reel-check" class="btn btn-secondary">Check job status</button>
           <p id="new-reel-status" role="status"></p>
+          <video id="new-reel-preview" controls playsinline preload="metadata" style="display:none;max-width:320px;width:100%"></video>
           <a id="new-reel-download" style="display:none">Download reel</a>
         </div>
       </div>
@@ -7396,6 +7397,7 @@ async function renderAiVideoStudio(){
   $("#new-reel-check").onclick=async()=>{
     const ws=state.ws, id=Number($("#new-reel-job").value), status=$("#new-reel-status"), link=$("#new-reel-download");
     link.style.display="none";
+    const player=$("#new-reel-preview");player.pause();player.removeAttribute("src");player.load();player.style.display="none";if(player.dataset.blobUrl){URL.revokeObjectURL(player.dataset.blobUrl);delete player.dataset.blobUrl;}
     if(!Number.isInteger(id)||id<1){status.textContent="Enter a valid job ID.";return;}
     try{
       const j=await api("/api/studio/ai-video/job",{method:"POST",body:{job_id:id,workspace_id:ws}});
@@ -7403,6 +7405,19 @@ async function renderAiVideoStudio(){
       status.textContent="Job "+id+": "+j.status;
       if(j.status==="completed" && j.result && j.result.asset_id){
         status.textContent+=" — Media asset #"+j.result.asset_id;
+        const id=Number(j.result.asset_id);
+        if(!Number.isSafeInteger(id)||id<1)throw new Error("Invalid asset");
+        const response=await fetch("/api/media/download/"+id,{headers:{"Authorization":"Bearer "+state.token,"X-Workspace-ID":ws}});
+        if(!response.ok)throw new Error("Preview download failed");
+        const blob=await response.blob();
+        if(state.ws!==ws)return;
+        if(blob.type!=="video/mp4")throw new Error("Unexpected media type");
+        const player=$("#new-reel-preview");
+        if(player.dataset.blobUrl)URL.revokeObjectURL(player.dataset.blobUrl);
+        const url=URL.createObjectURL(blob);
+        player.dataset.blobUrl=url;
+        player.src=url;player.style.display="block";
+        link.href=url;link.download="reel-"+id+".mp4";link.style.display="inline-block";
         renderMediaAssets();
       }
       if(j.status==="failed")status.textContent+=" — Rendering failed.";
