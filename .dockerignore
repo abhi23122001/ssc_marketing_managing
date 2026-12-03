@@ -18,3 +18,12 @@ run_out.txt
 .vscode
 .idea
 vendor
+
+.env.*
+data/
+backups/
+AUDIT_BACKUP/
+**/*.sqlite
+**/*.sqlite-wal
+**/*.sqlite-shm
+**/*.db
