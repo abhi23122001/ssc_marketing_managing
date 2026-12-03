@@ -2428,8 +2428,8 @@
         <h3>Media Reel Studio</h3>
         <p>Combine workspace photos and videos into a vertical reel. Select asset IDs from the media library.</p>
         <div class="card">
-          <label for="new-reel-clips">Clips: asset ID, start seconds, duration seconds (one per line)</label>
-          <textarea id="new-reel-clips" rows="6" placeholder="12,0,4&#10;15,2,5"></textarea>
+          <label for="new-reel-clips">Clips: asset ID, start seconds, duration seconds, optional caption (one per line)</label>
+          <textarea id="new-reel-clips" rows="6" placeholder="12,0,4,Project overview&#10;15,2,5,Site survey"></textarea>
           <label for="new-reel-audio">Optional licensed music or voice-over asset ID</label>
           <input id="new-reel-audio" type="number" min="1">
           <button id="new-reel-render" class="btn btn-primary">Render vertical MP4</button>
@@ -7214,10 +7214,10 @@ async function renderAiVideoStudio(){
     try {
       const clips = $("#new-reel-clips").value.trim().split(/\r?\n/).filter(Boolean).map(line=>{
         const parts = line.split(",").map(x=>x.trim());
-        if(parts.length !== 3 || parts.some(x=>!x)) throw new Error("Enter asset ID, start and duration for each clip.");
-        const [asset_id,start,duration] = parts.map(Number);
+        if(parts.length < 3 || parts.slice(0,3).some(x=>!x)) throw new Error("Enter asset ID, start and duration for each clip.");
+        const [asset_id,start,duration] = parts.slice(0,3).map(Number);
         if(!Number.isInteger(asset_id)||asset_id<1||!Number.isFinite(start)||start<0||!Number.isFinite(duration)||duration<0.25) throw new Error("Invalid clip values.");
-        return {asset_id,start,duration};
+        return {asset_id,start,duration,caption:parts.slice(3).join(", ").slice(0,300)};
       });
       const audio = $("#new-reel-audio").value;
       const j = await api("/api/studio/ai-video/render-media",{method:"POST",body:{clips,audio_asset_id:audio?Number(audio):null,workspace_id:state.ws}});
