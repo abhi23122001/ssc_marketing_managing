@@ -161,6 +161,19 @@ def query_hermes(
     ensure_hermes_schema(store.conn)
     t0 = time.time()
     
+    import os
+    if os.getenv("APP_ENV", "").lower() == "production":
+        token = os.getenv("SHAH_CLOUD_HERMES_TOKEN", "").strip()
+        model = os.getenv("SHAH_CLOUD_HERMES_MODEL", "").strip()
+        if not token or not model.endswith(":free") or force_cli or (force_model and force_model != model):
+            return {"ok": False, "mode": "cloud_unavailable", "error": "Configure an authorized free cloud model"}
+        res = _try_http_inference(NOUS_INFERENCE_URL, token, prompt, system_prompt, model, timeout)
+        if not res.get("ok") or not res.get("content"):
+            return {"ok": False, "mode": "cloud_unavailable", "error": "Cloud inference unavailable"}
+        latency = int((time.time() - t0) * 1000)
+        return {"ok": True, "content": res["content"], "model_used": model,
+                "provider": "nous", "mode": "cloud_http", "latency_ms": latency,
+                "free_tier": True}
     auth_data = get_hermes_auth()
     token = auth_data.get("providers", {}).get("nous", {}).get("access_token")
     base_url = auth_data.get("providers", {}).get("nous", {}).get("inference_base_url", NOUS_INFERENCE_URL)
