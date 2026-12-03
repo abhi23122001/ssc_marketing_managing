@@ -3516,7 +3516,7 @@ class Handler(BaseHTTPRequestHandler):
             self._json_ok({"topic": topic, "scenes": scenes})
             return
 
-        if path in ("/api/studio/veo/submit", "/api/studio/veo/status"):
+        if path in ("/api/studio/veo/submit", "/api/studio/veo/status", "/api/studio/veo/import"):
             if user.get("role") != "Owner":
                 self._json_err("Owner access required", 403)
                 return
@@ -3524,6 +3524,8 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 if path.endswith("/submit") and self.command == "POST":
                     res = veo_video_gen.submit_job(self.store, ws, uid, data.get("prompt", ""), data.get("aspect_ratio", "9:16"), data.get("approve_paid", False))
+                elif path.endswith("/import") and self.command == "POST":
+                    res = veo_video_gen.import_job_video(self.store, ws, int(data.get("job_id", 0)))
                 elif path.endswith("/status") and self.command == "GET":
                     res = veo_video_gen.job_status(self.store, ws, int(qs.get("job_id", ["0"])[0]))
                 else:
