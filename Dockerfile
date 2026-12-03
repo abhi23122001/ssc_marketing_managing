@@ -20,7 +20,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 WORKDIR /app
 
 # Copy dependency definition
-COPY requirements.txt .
+COPY requirements.txt requirements-cloud-media.txt ./
 
 # Install Python packages
 RUN pip install --no-cache-dir -r requirements.txt -r requirements-cloud-media.txt
