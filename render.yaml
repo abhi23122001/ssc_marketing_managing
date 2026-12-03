@@ -51,3 +51,8 @@ services:
         value: "0"
       - key: SHAH_GEMINI_ANALYSIS_MODEL
         sync: false
+
+      - key: SHAH_BOOTSTRAP_OWNER_USERNAME
+        sync: false
+      - key: SHAH_BOOTSTRAP_OWNER_PASSWORD
+        sync: false
