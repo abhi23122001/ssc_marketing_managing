@@ -160,6 +160,11 @@ def _scheduler_loop(store: Store, poll_interval_sec: int = 30) -> None:
             run_daily_cloud_backup(store)
         except Exception:
             logger.exception("Daily cloud backup failed")
+        try:
+            from foundation.domains.cloud_jobs import run_one
+            run_one(store)
+        except Exception:
+            logger.exception("Cloud reel worker failed")
         # Sleep in small slices to respond promptly to stop event
         for _ in range(poll_interval_sec * 2):
             if _STOP_EVENT.is_set():
