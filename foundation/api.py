@@ -3546,6 +3546,31 @@ class Handler(BaseHTTPRequestHandler):
             self._json_ok(res)
             return
 
+        if path == "/api/studio/ai-video/analyze":
+            if self.command != "POST":
+                self._json_err("method not allowed", 405)
+                return
+            if user.get("role") != "Owner":
+                self._json_err("Owner access required", 403)
+                return
+            from foundation.domains.visual_footage import analyze_footage
+            try:
+                res = analyze_footage(self.store, ws, int(data.get("asset_id", 0)), data.get("brief", ""), data.get("approve_paid", False))
+            except PermissionError:
+                self._json_err("Explicit analysis authorization required", 403)
+                return
+            except LookupError:
+                self._json_err("Video asset not found", 404)
+                return
+            except (ValueError, TypeError):
+                self._json_err("Invalid footage analysis request", 400)
+                return
+            except Exception:
+                self._json_err("Footage analysis unavailable", 503)
+                return
+            self._json_ok(res)
+            return
+
         if path == "/api/studio/ai-video/plan-media":
             if self.command != "POST":
                 self._json_err("method not allowed", 405)
